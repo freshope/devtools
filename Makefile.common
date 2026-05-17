@@ -148,10 +148,14 @@ archive:
 #   - 빌드 번호  : iOS CURRENT_PROJECT_VERSION, Android versionCode
 # 진실 소스: fe/package.json 의 version (마케팅), max(iOS,Android) build (빌드 번호).
 # bump 명령은 네 파일을 한 번에 갱신 → 드리프트 발생 방지.
+# 빌드 번호는 iOS/Android 앱 스토어 업로드 식별자이므로 앱 재빌드가 동반될 때만 증가.
+# bump-{patch|minor|major} 는 마케팅 버전만 갱신, build 는 유지.
+# 앱 재빌드/업로드 시점에 bump-build 로 build 만 +1.
 # 릴리즈 흐름:
-#   1) make bump-{patch|minor|major}  (또는 TestFlight 재업로드는 bump-build)
+#   1) make bump-{patch|minor|major}             (코드 릴리즈, 마케팅 버전 갱신)
 #   2) CHANGELOG.md 항목 정리
-#   3) git commit && git tag vX.Y.Z   (push 는 수동)
+#   3) git commit && git tag vX.Y.Z              (push 는 수동)
+#   4) (앱 업로드 시) make bump-build            (TestFlight/App Store 빌드 번호 +1)
 
 version:
 	@PV=$$(node -p "require('./$(FE_PKG)').version"); \
@@ -203,6 +207,7 @@ bump-build:
 	@$(MAKE) -s _bump TYPE=build
 
 # 내부: TYPE 에 따라 새 마케팅/빌드 계산 후 _apply 호출
+# 빌드 번호 정책: TYPE=build 일 때만 +1. patch|minor|major 는 항상 유지.
 _bump:
 	@CUR=$$(node -p "require('./$(FE_PKG)').version"); \
 	  if ! printf "%s\n" "$$CUR" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then \
@@ -219,7 +224,11 @@ _bump:
 	  IBV=$$(grep -m1 "CURRENT_PROJECT_VERSION = " $(IOS_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
 	  ANC=$$(awk '/versionCode/ {print $$2}' $(ANDROID_GRADLE)); \
 	  CUR_BUILD=$$IBV; if [ "$$ANC" -gt "$$CUR_BUILD" ]; then CUR_BUILD=$$ANC; fi; \
-	  NEW_BUILD=$$((CUR_BUILD + 1)); \
+	  if [ "$(TYPE)" = "build" ]; then \
+	    NEW_BUILD=$$((CUR_BUILD + 1)); \
+	  else \
+	    NEW_BUILD=$$CUR_BUILD; \
+	  fi; \
 	  $(MAKE) -s _apply NEW_MV="$$NEW_MV" NEW_BUILD="$$NEW_BUILD"
 
 # 내부: NEW_MV / NEW_BUILD 를 네 파일에 일괄 적용
@@ -251,10 +260,10 @@ help:
 	@printf "                         (이후: Distribute App → App Store Connect 수동)\n\n"
 	@printf "버전 관리\n"
 	@printf "  version                네 파일의 현재 마케팅/빌드 버전 표시\n"
-	@printf "  bump-patch             X.Y.Z → X.Y.(Z+1), build +1  (버그 수정)\n"
-	@printf "  bump-minor             X.Y.Z → X.(Y+1).0, build +1  (기능 추가)\n"
-	@printf "  bump-major             X.Y.Z → (X+1).0.0, build +1  (breaking)\n"
-	@printf "  bump-build             마케팅 동일, build 만 +1     (TestFlight 재업로드)\n"
+	@printf "  bump-patch             X.Y.Z → X.Y.(Z+1)            (버그 수정, build 유지)\n"
+	@printf "  bump-minor             X.Y.Z → X.(Y+1).0            (기능 추가, build 유지)\n"
+	@printf "  bump-major             X.Y.Z → (X+1).0.0            (breaking, build 유지)\n"
+	@printf "  bump-build             마케팅 동일, build 만 +1     (앱 업로드 시점에)\n"
 	@printf "  version-sync           fe/package.json 마케팅 + 최대 build 로 나머지 동기화\n"
 	@printf "  version-check          마케팅/빌드 버전이 모든 파일에서 일치하는지 검증\n\n"
 	@printf "기타\n"
