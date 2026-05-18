@@ -28,6 +28,7 @@ endif
 .DEFAULT_GOAL := help
 
 .PHONY: dev be fe build run archive ios android \
+        _archive-ios _archive-android \
         version version-check version-sync \
         bump-patch bump-minor bump-major bump-build _bump _apply \
         help
@@ -116,16 +117,28 @@ run:
 ios android:
 	@:
 
-# ── 모바일 앱 아카이브 (Xcode Organizer 오픈까지) ─────────────────────
-# xcodebuild archive → Organizer 오픈만 수행. (build / cap sync / bump-build 미포함)
-# 사전 준비는 별도로: make bump-build && make build ios
+# ── 모바일 앱 아카이브 (스토어 업로드 준비 단계까지) ─────────────────
+# iOS    : xcodebuild archive → Xcode Organizer 오픈
+#          업로드는 Organizer 의 Distribute App → App Store Connect 로 수동
+# Android: ./gradlew bundleRelease → AAB 산출물 폴더를 Finder 로 오픈
+#          업로드는 Google Play Console 의 새 릴리즈에 AAB 첨부로 수동
+# build / cap sync / bump-build 는 포함하지 않음.
+# 사전 준비는 별도로: make bump-build && make build {ios|android}
 #   - 새 마케팅 릴리즈면 bump-build 대신 bump-{patch|minor|major}
-# 업로드는 Organizer 의 Distribute App → App Store Connect 로 수동 진행.
 archive:
-	@if [ "$(filter ios,$(MAKECMDGOALS))" != "ios" ] || [ -n "$(filter-out archive ios,$(MAKECMDGOALS))" ]; then \
-		echo "Usage: make archive ios"; \
+	@if [ -z "$(filter ios android,$(MAKECMDGOALS))" ] || \
+	    [ -n "$(filter-out archive ios android,$(MAKECMDGOALS))" ]; then \
+		echo "Usage: make archive {ios|android}"; \
 		exit 2; \
 	fi
+	@if [ "$(filter ios,$(MAKECMDGOALS))" = "ios" ]; then \
+		$(MAKE) -s _archive-ios; \
+	fi
+	@if [ "$(filter android,$(MAKECMDGOALS))" = "android" ]; then \
+		$(MAKE) -s _archive-android; \
+	fi
+
+_archive-ios:
 	@ARCHIVE_DIR="$$HOME/Library/Developer/Xcode/Archives/$$(date +%Y-%m-%d)"; \
 	  mkdir -p "$$ARCHIVE_DIR"; \
 	  ARCHIVE_PATH="$$ARCHIVE_DIR/$(ARCHIVE_PREFIX)-$$(date +%H-%M-%S).xcarchive"; \
@@ -140,6 +153,24 @@ archive:
 	    archive; \
 	  echo "→ open $$ARCHIVE_PATH (Xcode Organizer)"; \
 	  open "$$ARCHIVE_PATH"
+
+_archive-android:
+	@ANDROID_DIR="$(FE_DIR)/android"; \
+	  OUT_AAB="$$ANDROID_DIR/app/build/outputs/bundle/release/app-release.aab"; \
+	  echo "→ ./gradlew bundleRelease ($$ANDROID_DIR)"; \
+	  (cd "$$ANDROID_DIR" && chmod +x ./gradlew && ./gradlew bundleRelease); \
+	  if [ ! -f "$$OUT_AAB" ]; then \
+	    echo "AAB not found: $$OUT_AAB"; \
+	    echo "  signingConfig 가 build.gradle 에 설정되어 있는지 확인하세요."; \
+	    exit 1; \
+	  fi; \
+	  ARCHIVE_DIR="$$HOME/Library/Android/Archives/$$(date +%Y-%m-%d)"; \
+	  mkdir -p "$$ARCHIVE_DIR"; \
+	  ARCHIVE_PATH="$$ARCHIVE_DIR/$(ARCHIVE_PREFIX)-$$(date +%H-%M-%S).aab"; \
+	  cp "$$OUT_AAB" "$$ARCHIVE_PATH"; \
+	  echo "→ saved $$ARCHIVE_PATH"; \
+	  echo "→ open $$ARCHIVE_DIR (Finder)"; \
+	  open "$$ARCHIVE_DIR"
 
 # ── 버전 관리 ──────────────────────────────────────────────────────────
 # Marketing version (SemVer X.Y.Z) 와 Build number (단조 증가 정수) 를 분리.
@@ -256,8 +287,10 @@ help:
 	@printf "                         (연결된 iPhone에 설치/실행)\n\n"
 	@printf "모바일 앱 아카이브\n"
 	@printf "  archive ios            xcodebuild archive → Xcode Organizer 오픈\n"
-	@printf "                         (사전: make bump-build && make build ios)\n"
-	@printf "                         (이후: Distribute App → App Store Connect 수동)\n\n"
+	@printf "                         (이후: Distribute App → App Store Connect 수동)\n"
+	@printf "  archive android        ./gradlew bundleRelease → AAB 폴더 Finder 오픈\n"
+	@printf "                         (이후: Google Play Console 새 릴리즈에 AAB 첨부 수동)\n"
+	@printf "                         (사전: make bump-build && make build {ios|android})\n\n"
 	@printf "버전 관리\n"
 	@printf "  version                네 파일의 현재 마케팅/빌드 버전 표시\n"
 	@printf "  bump-patch             X.Y.Z → X.Y.(Z+1)            (버그 수정, build 유지)\n"
