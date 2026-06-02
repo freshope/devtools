@@ -104,15 +104,17 @@ build:
 	fi
 
 run:
-	@if [ "$(filter ios,$(MAKECMDGOALS))" != "ios" ] || [ -n "$(filter-out run ios,$(MAKECMDGOALS))" ]; then \
-		echo "Usage: make run ios"; \
-		exit 2; \
-	fi
-	@cd $(FE_DIR) && pnpm build
-	@echo "→ npx cap sync ios"
-	@cd $(FE_DIR) && npx cap sync ios
-	@echo "→ npx cap run ios"
-	@cd $(FE_DIR) && npx cap run ios
+	@RUN_TARGET="$(filter ios android,$(MAKECMDGOALS))"; \
+	  if [ -z "$$RUN_TARGET" ] || [ "$$(echo $$RUN_TARGET | wc -w)" -ne 1 ] || \
+	     [ -n "$(filter-out run ios android,$(MAKECMDGOALS))" ]; then \
+	    echo "Usage: make run {ios|android}"; \
+	    exit 2; \
+	  fi; \
+	  (cd $(FE_DIR) && pnpm build); \
+	  echo "→ npx cap sync $$RUN_TARGET"; \
+	  (cd $(FE_DIR) && npx cap sync $$RUN_TARGET); \
+	  echo "→ npx cap run $$RUN_TARGET"; \
+	  (cd $(FE_DIR) && npx cap run $$RUN_TARGET)
 
 ios android:
 	@:
@@ -284,7 +286,9 @@ help:
 	@printf "  build android          pnpm build + cap sync android\n\n"
 	@printf "모바일 앱 실행\n"
 	@printf "  run ios                pnpm build + cap sync ios + cap run ios\n"
-	@printf "                         (연결된 iPhone에 설치/실행)\n\n"
+	@printf "                         (연결된 iPhone에 설치/실행)\n"
+	@printf "  run android            pnpm build + cap sync android + cap run android\n"
+	@printf "                         (연결된 Android 기기/에뮬레이터에 설치/실행)\n\n"
 	@printf "모바일 앱 아카이브\n"
 	@printf "  archive ios            xcodebuild archive → Xcode Organizer 오픈\n"
 	@printf "                         (이후: Distribute App → App Store Connect 수동)\n"
