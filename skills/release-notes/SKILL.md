@@ -15,7 +15,7 @@ description: App Store Connect / Play Store Console 의 "이번 버전의 새로
 2. **버전 표기** — Git 태그는 `v{versionName}_{versionCode}` (구버전은 `v{versionName}+{versionCode}` 허용). `versionName` 은 SemVer, `versionCode` 는 단조 증가 정수. BE 단독 배포 태그(`be-vYYYY.M.D`)는 본 스킬과 무관 — 이전 빌드 탐색에서 제외한다.
 3. **버전 파일 3곳 동기화 (FE)** — `fe/package.json`, `fe/android/app/build.gradle`, `fe/ios/App/App.xcodeproj/project.pbxproj`. `be/pyproject.toml` 은 독립 버전(CalVer, `make bump-be`)으로 **동기화 대상이 아니다**.
 4. **Git Flow** — `develop` → `release/v{name}_{code}` 브랜치를 컷해서 bump/태깅한다.
-5. **docs 구조** — `docs/issue-history/` (완료된 spec), `docs/decisions.md`, `docs/release-notes/` (본 스킬의 산출물).
+5. **docs 구조** — `docs/issue-history/` (완료된 spec), `docs/decisions.md`, `docs/release-notes/` (본 스킬의 산출물 — 최신 버전 폴더 1개만 최상위에 두고, 과거 버전은 `docs/release-notes/old/` 아래에 보관).
 6. **디폴트 로케일** — `ko` (한국어). 별도 명시 없을 때 본문 언어는 한국어, 파일명은 `*-ko.md`.
 
 위 가정을 만족하지 않는 프로젝트(다른 빌드 시스템, 단일 패키지, RN/Flutter, trunk-based 등)에서는 본 스킬을 직접 사용하지 말고, 프로젝트별로 fork 해서 가정을 갱신할 것.
@@ -74,6 +74,14 @@ bump 전(현재 파일 버전 == 직전 태그 버전) 호출하면 비교 기�
 폴더명의 `{YYYY-MM-DD}` 규칙:
 - 대상 버전이 아직 태그되지 않음 → **작성일(오늘)**
 - 대상 버전이 이미 태그됨 (소급 작성) → **그 태그의 commit 날짜** (`git log -1 --format=%cs v{ver}_{code}`)
+
+### 폴더 보관 규칙 (최신 1개만 최상위)
+
+**불변 조건**: `docs/release-notes/` 최상위에는 **최신 버전 폴더 1개**와 `old/` 디렉터리만 존재한다. 과거 버전 폴더는 모두 `docs/release-notes/old/` 아래에 둔다.
+
+- **대상 버전 ≥ 기존 최상위 버전** (일반 케이스) → 새 폴더를 최상위에 작성하고, 작성 완료 후 **마지막 단계**에서 다른 최상위 `v*` 폴더를 모두 `old/` 로 이동한다 (`old/` 없으면 생성, tracked 폴더는 `git mv` 사용). 이동을 마지막에 하는 이유: 5단계 톤 참고 시 직전 노트가 아직 최상위에 있어야 한다.
+- **대상 버전 < 기존 최상위 버전** (소급 작성) → 새 폴더를 **`docs/release-notes/old/` 에 직접 작성**하고, 이동(sweep)은 하지 않는다 — 최신 노트가 잘못 밀려나는 것을 방지.
+- 같은 버전 폴더 재호출(in-place 수정)은 폴더 위치를 바꾸지 않는다.
 
 
 1. **`app-store-ko.md`** — Apple App Store Connect "이번 버전의 새로운 기능" 입력용
@@ -240,7 +248,7 @@ git diff --stat ${PREV}..${UPPER} -- fe/ be/ supabase/ docs/
 
 **톤 — 프로젝트 컨벤션 따르기**
 
-- **우선순위 1**: 같은 프로젝트의 **이전 출시 노트** (`docs/release-notes/` 의 직전 폴더) 가 있으면 그 톤·문장 길이·인사말 패턴을 그대로 따른다.
+- **우선순위 1**: 같은 프로젝트의 **이전 출시 노트** (`docs/release-notes/` 최상위의 직전 폴더 — 이동 전이므로 아직 최상위에 있음. 없으면 `docs/release-notes/old/` 의 최신 폴더) 가 있으면 그 톤·문장 길이·인사말 패턴을 그대로 따른다.
 - **우선순위 2**: 이전 노트가 없으면 프로젝트의 **앱 내 사용자 텍스트** (예: 화면 안내 문구, 토스트 메시지) 톤을 참고한다.
 - **우선순위 3**: 추정이 어려우면 **정중체** ("~했어요", "~해요") 를 기본값으로 사용한다 — 한국어 모바일 앱에서 가장 안전한 톤.
 
@@ -338,12 +346,17 @@ LC_ALL=en_US.UTF-8 wc -m docs/release-notes/v{ver}-b{code}-{날짜}/app-store-ko
 - `fe/` 변경 **없음** (BE-only 빌드) → **"스토어 제출 불필요 — BE 배포만으로 반영됨"** 을 명시.
 - `fe/` 변경 있음 → "새 앱 빌드 + 스토어 제출 필요" (versionCode bump 가 이를 전제).
 
+### 6.7. 이전 폴더 보관 처리
+
+작성·검증이 모두 끝난 뒤, "폴더 보관 규칙"에 따라 기존 최상위 `v*` 폴더를 `docs/release-notes/old/` 로 이동한다 (소급 작성 모드면 생략). 이동한 폴더 목록은 7단계 보고에 포함.
+
 ### 7. 사용자 보고 + 검토 루프
 
 **최초 작성 직후 보고 형식** — 대화창에 아래만 출력. 전체 본문은 파일로만 저장 (길어서 가독성 저해).
 
 ```
 폴더: docs/release-notes/v{ver}-b{code}-{날짜}/
+old/ 이동: (이동한 이전 버전 폴더 목록, 없으면 "없음")
 글자 수: app-store-ko.md NNN / 4000, play-store-ko.md NNN / 500
 분류: NEW n · IMPROVE n · FIX n · INTERNAL n (스토어 본문에서 제외)
 잠정 분류 항목: (있으면 리스트, 없으면 "없음")
@@ -372,7 +385,7 @@ LC_ALL=en_US.UTF-8 wc -m docs/release-notes/v{ver}-b{code}-{날짜}/app-store-ko
 
 - 같은 버전 폴더가 이미 있고 사용자가 "다듬어줘", "문구 바꿔줘" 요청 → 같은 폴더의 파일을 in-place 수정
 - "영문판도 만들어줘" 요청 → `app-store-en.md` / `play-store-en.md` 추가 작성 (한국어 원문 의미 유지, 평문 영문, 같은 글자 수 제한)
-- "이전 버전 정리 누락" / "v1.0.x_y 노트 만들어줘" 요청 → 소급 작성 모드. 대상 태그를 입력 파라미터로 받고, 비교 기준은 그 직전 태그(자동 검색) 또는 `since v...` 로 명시. 비교 상한은 HEAD 가 아닌 대상 태그, 폴더 날짜는 대상 태그의 commit 날짜를 사용 (위 "산출물" 규칙 참고). 이미 출시되어 입력란이 닫힌 버전이라도 사후 정리 차원에서 의미 있음 — summary.md 의 분류표가 다음 릴리즈 변경 추적에 도움이 됨.
+- "이전 버전 정리 누락" / "v1.0.x_y 노트 만들어줘" 요청 → 소급 작성 모드. 대상 태그를 입력 파라미터로 받고, 비교 기준은 그 직전 태그(자동 검색) 또는 `since v...` 로 명시. 비교 상한은 HEAD 가 아닌 대상 태그, 폴더 날짜는 대상 태그의 commit 날짜를 사용. 대상 버전이 현재 최상위 버전보다 오래됐으면 폴더는 `docs/release-notes/old/` 에 직접 작성 (위 "폴더 보관 규칙" 참고). 이미 출시되어 입력란이 닫힌 버전이라도 사후 정리 차원에서 의미 있음 — summary.md 의 분류표가 다음 릴리즈 변경 추적에 도움이 됨.
 
 ## 한계
 
