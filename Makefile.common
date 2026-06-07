@@ -10,6 +10,7 @@ SHELL := /bin/zsh
 #   <p>_ARCHIVE_PREFIX  아카이브 파일명 prefix (기본: 프로젝트명)
 #   <p>_IOS_XCODEPROJ   기본 App.xcodeproj
 #   <p>_IOS_SCHEME      기본 App
+#   <p>_IOS_PROJ_DIR    iOS 네이티브 프로젝트 경로 (기본 <p>/ios/App)
 #   fastapi 전용:
 #   <p>_APP             uvicorn 앱 경로 (기본 main:app)
 #   <p>_PYTHONPATH      PYTHONPATH (기본 빈 값)
@@ -21,6 +22,7 @@ SHELL := /bin/zsh
 
 # ── 선언 검증 ──────────────────────────────────────────────────────────
 SUPPORTED_FRAMEWORKS := nextjs fastapi
+# 공개 타겟 목록 — 프로젝트명 충돌 검증과 .PHONY 의 단일 소스
 RESERVED_NAMES := dev build run archive ios android help \
                   version version-check version-sync release-scope \
                   bump-patch bump-minor bump-major bump-build bump-be
@@ -45,8 +47,10 @@ BACKEND_DEFAULT ?= $(firstword $(BACKEND_PROJECTS))
 
 # 이번 호출의 모바일(M)/백엔드(B) 대상 — goal 의 프로젝트명 인자 우선, 없으면 기본값
 # (재귀 make 호출 시에는 M=... B=... 커맨드라인 변수로 전달되어 이 계산을 덮어씀)
-M := $(or $(firstword $(filter $(MOBILE_PROJECTS),$(MAKECMDGOALS))),$(MOBILE_DEFAULT))
-B := $(or $(firstword $(filter $(BACKEND_PROJECTS),$(MAKECMDGOALS))),$(BACKEND_DEFAULT))
+M_ARGS := $(filter $(MOBILE_PROJECTS),$(MAKECMDGOALS))
+B_ARGS := $(filter $(BACKEND_PROJECTS),$(MAKECMDGOALS))
+M := $(or $(firstword $(M_ARGS)),$(MOBILE_DEFAULT))
+B := $(or $(firstword $(B_ARGS)),$(BACKEND_DEFAULT))
 
 # 타겟 타입과 맞지 않는 프로젝트 인자 (예: 모바일 타겟에 백엔드명) — _require-* 에서 거부
 M_BAD_ARGS := $(filter-out $(MOBILE_PROJECTS),$(filter $(PROJECTS),$(MAKECMDGOALS)))
@@ -54,7 +58,7 @@ B_BAD_ARGS := $(filter-out $(BACKEND_PROJECTS),$(filter $(PROJECTS),$(MAKECMDGOA
 
 # 모바일/백엔드 대상 파일 경로
 M_PKG            := $(M)/package.json
-M_IOS_PROJ_DIR   := $(M)/ios/App
+M_IOS_PROJ_DIR   := $(or $($(M)_IOS_PROJ_DIR),$(M)/ios/App)
 M_IOS_XCODEPROJ  := $(or $($(M)_IOS_XCODEPROJ),App.xcodeproj)
 M_IOS_SCHEME     := $(or $($(M)_IOS_SCHEME),App)
 M_PBXPROJ        := $(M_IOS_PROJ_DIR)/$(M_IOS_XCODEPROJ)/project.pbxproj
@@ -77,20 +81,24 @@ _empty :=
 _space := $(_empty) $(_empty)
 # release-scope 용: 프로젝트 디렉토리 매칭 정규식 (^(fe|be|...)/)
 PROJ_DIR_RE  := ^($(subst $(_space),|,$(strip $(PROJECTS))))/
-# 루트 pnpm 워크스페이스 파일 — 기본 모바일 프로젝트 변경으로 집계
+# 루트 pnpm 워크스페이스 파일 — 기본 모바일 프로젝트($(MOBILE_DEFAULT)) 변경으로 집계
+# (한계: 워크스페이스에 nextjs 프로젝트가 여럿이면 다른 프로젝트의 의존성 변경도
+#  루트 lockfile 을 통해 기본 모바일 프로젝트 변경으로 잡힐 수 있음)
 PNPM_ROOT_RE := ^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$$
 
 .DEFAULT_GOAL := help
 
-.PHONY: dev $(PROJECTS) build run archive ios android \
+.PHONY: $(RESERVED_NAMES) $(PROJECTS) \
         _archive-ios _archive-android _require-mobile _require-backend \
-        version version-check version-sync release-scope \
-        bump-patch bump-minor bump-major bump-build bump-be _bump _apply \
-        help
+        _bump _apply
 
 _require-mobile:
 	@if [ -n "$(M_BAD_ARGS)" ]; then \
 		echo "⚠️  모바일 프로젝트가 아님: $(M_BAD_ARGS) (모바일: $(MOBILE_PROJECTS))"; \
+		exit 1; \
+	fi
+	@if [ "$(words $(M_ARGS))" -gt 1 ]; then \
+		echo "⚠️  모바일 프로젝트는 하나만 지정 가능: $(M_ARGS)"; \
 		exit 1; \
 	fi
 	@if [ -z "$(M)" ]; then \
@@ -101,6 +109,10 @@ _require-mobile:
 _require-backend:
 	@if [ -n "$(B_BAD_ARGS)" ]; then \
 		echo "⚠️  백엔드 프로젝트가 아님: $(B_BAD_ARGS) (백엔드: $(BACKEND_PROJECTS))"; \
+		exit 1; \
+	fi
+	@if [ "$(words $(B_ARGS))" -gt 1 ]; then \
+		echo "⚠️  백엔드 프로젝트는 하나만 지정 가능: $(B_ARGS)"; \
 		exit 1; \
 	fi
 	@if [ -z "$(B)" ]; then \
@@ -256,8 +268,10 @@ _archive-android:
 #   3) git commit && git tag vX.Y.Z              (push 는 수동)
 #   4) (앱 업로드 시) make bump-build            (TestFlight/App Store 빌드 번호 +1)
 
-version: _require-mobile
-	@PV=$$(node -p "require('./$(M_PKG)').version"); \
+# 모바일/백엔드 섹션을 각각 해당 프로젝트가 있을 때만 출력 — 모바일 없는 레포에서도 동작
+version:
+	@if [ -n "$(M)" ]; then \
+	  PV=$$(node -p "require('./$(M_PKG)').version"); \
 	  IMV=$$(grep -m1 "MARKETING_VERSION = " $(M_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
 	  IBV=$$(grep -m1 "CURRENT_PROJECT_VERSION = " $(M_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
 	  ANN=$$(awk '/versionName/ {gsub(/"/,""); print $$2}' $(M_ANDROID_GRADLE)); \
@@ -269,11 +283,14 @@ version: _require-mobile
 	  printf "[%s] Build number (monotonic)\n" "$(M)"; \
 	  printf "  iOS build         : %s\n" "$$IBV"; \
 	  printf "  Android code      : %s\n" "$$ANC"; \
+	fi
+	@if [ -n "$(BACKEND_PROJECTS)" ]; then \
 	  printf "Backend version (독립, CalVer)\n"; \
 	  for f in $(addsuffix /pyproject.toml,$(BACKEND_PROJECTS)); do \
 	    v=$$(grep -m1 '^version = ' $$f | sed -E 's/version = "([^"]+)"/\1/'); \
 	    printf "  %-22s: %s\n" "$$f" "$$v"; \
-	  done
+	  done; \
+	fi
 
 version-check: _require-mobile
 	@PV=$$(node -p "require('./$(M_PKG)').version"); \
@@ -302,14 +319,14 @@ version-sync: _require-mobile
 # 모바일 프로젝트 포함 → v{X.Y.Z}_{build} (앱 릴리즈)
 # 모바일 외 프로젝트만 → be-vYYYY.M.D (main push 시 Coolify 자동 배포)
 # 루트 pnpm 워크스페이스 파일은 기본 모바일 프로젝트($(MOBILE_DEFAULT)) 변경으로 집계.
-release-scope: _require-mobile
+release-scope:
 	@git fetch -q origin main 2>/dev/null || true; \
 	  REF=origin/main; git rev-parse --verify -q $$REF >/dev/null || REF=main; \
 	  git rev-parse --verify -q $$REF >/dev/null || { echo "main 브랜치를 찾을 수 없음"; exit 1; }; \
 	  BASE=$$(git merge-base $$REF HEAD); \
 	  CHANGED=$$(git diff --name-only $$BASE..HEAD); \
 	  printf "%s 대비 변경 (merge-base 기준)\n" "$$REF"; \
-	  SCOPE=""; MOBILE_HIT=0; BE_HIT=0; \
+	  SCOPE=""; ANY_HIT=0; MOBILE_HIT=0; BE_HIT=0; \
 	  for p in $(PROJECTS); do \
 	    N=$$(printf "%s" "$$CHANGED" | grep -cE "^$$p/"); \
 	    if [ "$$p" = "$(MOBILE_DEFAULT)" ]; then \
@@ -317,7 +334,7 @@ release-scope: _require-mobile
 	    fi; \
 	    printf "  %-8s : %s files\n" "$$p" "$$N"; \
 	    if [ "$$N" -gt 0 ]; then \
-	      SCOPE="$$SCOPE+$$p"; \
+	      ANY_HIT=1; SCOPE="$$SCOPE+$$p"; \
 	      case " $(MOBILE_PROJECTS) " in *" $$p "*) MOBILE_HIT=1;; esac; \
 	      case " $(BACKEND_PROJECTS) " in *" $$p "*) BE_HIT=1;; esac; \
 	    fi; \
@@ -329,22 +346,27 @@ release-scope: _require-mobile
 	  if [ -z "$$SCOPE" ]; then \
 	    if [ "$$ETC_N" -gt 0 ]; then SCOPE="etc-only"; else SCOPE="none"; fi; \
 	  fi; \
-	  PV=$$(node -p "require('./$(M_PKG)').version"); \
-	  IBV=$$(grep -m1 "CURRENT_PROJECT_VERSION = " $(M_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
-	  ANC=$$(awk '/versionCode/ {print $$2}' $(M_ANDROID_GRADLE)); \
-	  BUILD=$$IBV; if [ "$$ANC" -gt "$$BUILD" ]; then BUILD=$$ANC; fi; \
-	  IFS=. read -r MA MI PA <<< "$$PV"; \
 	  Y=$$(date +%Y); MO=$$((10#$$(date +%m))); D=$$((10#$$(date +%d))); \
-	  printf "scope: %s   (현재 버전: %s build %s)\n" "$$SCOPE" "$$PV" "$$BUILD"; \
+	  if [ -n "$(M)" ]; then \
+	    PV=$$(node -p "require('./$(M_PKG)').version"); \
+	    IBV=$$(grep -m1 "CURRENT_PROJECT_VERSION = " $(M_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
+	    ANC=$$(awk '/versionCode/ {print $$2}' $(M_ANDROID_GRADLE)); \
+	    BUILD=$$IBV; if [ "$$ANC" -gt "$$BUILD" ]; then BUILD=$$ANC; fi; \
+	    IFS=. read -r MA MI PA <<< "$$PV"; \
+	    printf "scope: %s   ([%s] 현재 버전: %s build %s)\n" "$$SCOPE" "$(M)" "$$PV" "$$BUILD"; \
+	  else \
+	    printf "scope: %s\n" "$$SCOPE"; \
+	  fi; \
 	  if [ "$$MOBILE_HIT" = "1" ]; then \
 	    printf "→ 릴리즈명 후보: v%s_%s  (bump-patch 기준 — minor/major 는 직접 판단)\n" "$$MA.$$MI.$$((PA+1))" "$$((BUILD+1))"; \
 	    if [ "$$BE_HIT" = "1" ]; then printf "→ BE 변경 포함: main push 시 Coolify 자동 배포됨\n"; fi; \
-	  elif [ "$$SCOPE" = "etc-only" ]; then \
-	    printf "→ 프로젝트 변경 없음 — 배포 영향 없는 변경만 있음 (docs 등)\n"; \
-	  elif [ "$$SCOPE" = "none" ]; then \
-	    printf "→ main 대비 변경 없음 — 릴리즈할 내용 없음\n"; \
-	  else \
+	  elif [ "$$ANY_HIT" = "1" ]; then \
 	    printf "→ 릴리즈명 후보: be-v%s  (main push 시 Coolify 자동 배포됨)\n" "$$Y.$$MO.$$D"; \
+	    if [ "$$BE_HIT" = "0" ]; then printf "→ 백엔드 변경 없음 — 웹 프로젝트 변경만 포함\n"; fi; \
+	  elif [ "$$ETC_N" -gt 0 ]; then \
+	    printf "→ 프로젝트 변경 없음 — 배포 영향 없는 변경만 있음 (docs 등)\n"; \
+	  else \
+	    printf "→ main 대비 변경 없음 — 릴리즈할 내용 없음\n"; \
 	  fi
 
 bump-patch: _require-mobile
@@ -424,7 +446,7 @@ help:
 	@printf "                         ios: xcodebuild archive → Xcode Organizer 오픈\n"
 	@printf "                         android: gradlew bundleRelease → AAB 폴더 오픈\n"
 	@printf "                         (사전: make bump-build && make build {ios|android})\n\n"
-	@printf "버전 관리 — 모든 타겟 마지막에 [프로젝트] 지정 가능\n"
+	@printf "버전 관리 — bump-be 는 [백엔드 프로젝트], 나머지는 [모바일 프로젝트] 지정 가능\n"
 	@printf "           (생략 시 모바일: $(MOBILE_DEFAULT) / 백엔드: $(BACKEND_DEFAULT))\n"
 	@printf "  version                현재 마케팅/빌드/백엔드 버전 표시\n"
 	@printf "  release-scope          main 대비 프로젝트별 변경 범위 + 릴리즈명 후보 표시\n"
