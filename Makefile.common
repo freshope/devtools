@@ -29,8 +29,8 @@ endif
 
 .PHONY: dev be fe build run archive ios android \
         _archive-ios _archive-android \
-        version version-check version-sync \
-        bump-patch bump-minor bump-major bump-build _bump _apply \
+        version version-check version-sync release-scope \
+        bump-patch bump-minor bump-major bump-build bump-be _bump _apply \
         help
 
 dev:
@@ -176,16 +176,18 @@ _archive-android:
 
 # ── 버전 관리 ──────────────────────────────────────────────────────────
 # Marketing version (SemVer X.Y.Z) 와 Build number (단조 증가 정수) 를 분리.
-#   - 마케팅 버전: fe/package.json, be/pyproject.toml,
-#                  iOS MARKETING_VERSION, Android versionName
+#   - 마케팅 버전: fe/package.json, iOS MARKETING_VERSION, Android versionName
 #   - 빌드 번호  : iOS CURRENT_PROJECT_VERSION, Android versionCode
+#   - BE 버전    : be/pyproject.toml — FE 와 독립 (CalVer, bump-be 로만 갱신)
 # 진실 소스: fe/package.json 의 version (마케팅), max(iOS,Android) build (빌드 번호).
-# bump 명령은 네 파일을 한 번에 갱신 → 드리프트 발생 방지.
+# bump 명령은 세 파일을 한 번에 갱신 → 드리프트 발생 방지.
 # 빌드 번호는 iOS/Android 앱 스토어 업로드 식별자이므로 앱 재빌드가 동반될 때만 증가.
 # bump-{patch|minor|major} 는 마케팅 버전만 갱신, build 는 유지.
 # 앱 재빌드/업로드 시점에 bump-build 로 build 만 +1.
 # 릴리즈 흐름:
+#   0) make release-scope                        (main 대비 변경 범위 → 릴리즈명 결정)
 #   1) make bump-{patch|minor|major}             (코드 릴리즈, 마케팅 버전 갱신)
+#      (be-only 릴리즈면 대신 make bump-be)
 #   2) CHANGELOG.md 항목 정리
 #   3) git commit && git tag vX.Y.Z              (push 는 수동)
 #   4) (앱 업로드 시) make bump-build            (TestFlight/App Store 빌드 번호 +1)
@@ -199,36 +201,73 @@ version:
 	  ANC=$$(awk '/versionCode/ {print $$2}' $(ANDROID_GRADLE)); \
 	  printf "Marketing version (SemVer)\n"; \
 	  printf "  fe/package.json   : %s\n" "$$PV"; \
-	  printf "  be/pyproject.toml : %s\n" "$$BE"; \
 	  printf "  iOS marketing     : %s\n" "$$IMV"; \
 	  printf "  Android name      : %s\n" "$$ANN"; \
 	  printf "Build number (monotonic)\n"; \
 	  printf "  iOS build         : %s\n" "$$IBV"; \
-	  printf "  Android code      : %s\n" "$$ANC"
+	  printf "  Android code      : %s\n" "$$ANC"; \
+	  printf "BE version (독립, CalVer)\n"; \
+	  printf "  be/pyproject.toml : %s\n" "$$BE"
 
 version-check:
 	@PV=$$(node -p "require('./$(FE_PKG)').version"); \
-	  BE=$$(grep -m1 '^version = ' $(BE_PYPROJECT) | sed -E 's/version = "([^"]+)"/\1/'); \
 	  IMV=$$(grep -m1 "MARKETING_VERSION = " $(IOS_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
 	  IBV=$$(grep -m1 "CURRENT_PROJECT_VERSION = " $(IOS_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
 	  ANN=$$(awk '/versionName/ {gsub(/"/,""); print $$2}' $(ANDROID_GRADLE)); \
 	  ANC=$$(awk '/versionCode/ {print $$2}' $(ANDROID_GRADLE)); \
 	  FAIL=0; \
-	  if [ "$$PV" != "$$BE" ] || [ "$$PV" != "$$IMV" ] || [ "$$PV" != "$$ANN" ]; then \
-	    echo "마케팅 버전 불일치: pkg=$$PV be=$$BE ios=$$IMV android=$$ANN"; FAIL=1; \
+	  if [ "$$PV" != "$$IMV" ] || [ "$$PV" != "$$ANN" ]; then \
+	    echo "마케팅 버전 불일치: pkg=$$PV ios=$$IMV android=$$ANN"; FAIL=1; \
 	  fi; \
 	  if [ "$$IBV" != "$$ANC" ]; then \
 	    echo "빌드 번호 불일치: ios=$$IBV android=$$ANC"; FAIL=1; \
 	  fi; \
 	  if [ "$$FAIL" = "0" ]; then echo "in sync: $$PV build $$IBV"; else exit 1; fi
 
-# fe/package.json + max(iOS,Android) build 기준으로 BE/iOS/Android 강제 동기화
+# fe/package.json + max(iOS,Android) build 기준으로 iOS/Android 강제 동기화
 version-sync:
 	@NEW_MV=$$(node -p "require('./$(FE_PKG)').version"); \
 	  IBV=$$(grep -m1 "CURRENT_PROJECT_VERSION = " $(IOS_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
 	  ANC=$$(awk '/versionCode/ {print $$2}' $(ANDROID_GRADLE)); \
 	  NEW_BUILD=$$IBV; if [ "$$ANC" -gt "$$NEW_BUILD" ]; then NEW_BUILD=$$ANC; fi; \
 	  $(MAKE) -s _apply NEW_MV="$$NEW_MV" NEW_BUILD="$$NEW_BUILD"
+
+# main 대비 변경 범위(fe/be) 확인 — release 브랜치/태그 이름 결정용
+# fe 포함 → v{X.Y.Z}_{build} (앱 릴리즈), be-only → be-vYYYY.M.D
+release-scope:
+	@git fetch -q origin main 2>/dev/null || true; \
+	  REF=origin/main; git rev-parse --verify -q $$REF >/dev/null || REF=main; \
+	  git rev-parse --verify -q $$REF >/dev/null || { echo "main 브랜치를 찾을 수 없음"; exit 1; }; \
+	  BASE=$$(git merge-base $$REF HEAD); \
+	  CHANGED=$$(git diff --name-only $$BASE..HEAD); \
+	  FE_N=$$(printf "%s" "$$CHANGED" | grep -cE '^($(FE_DIR)/|package\.json$$|pnpm-lock\.yaml$$|pnpm-workspace\.yaml$$)'); \
+	  BE_N=$$(printf "%s" "$$CHANGED" | grep -cE '^$(BE_DIR)/'); \
+	  ETC_N=$$(printf "%s" "$$CHANGED" | grep -cvE '^($(FE_DIR)/|$(BE_DIR)/|package\.json$$|pnpm-lock\.yaml$$|pnpm-workspace\.yaml$$)'); \
+	  if [ "$$FE_N" -gt 0 ] && [ "$$BE_N" -gt 0 ]; then SCOPE="fe+be"; \
+	  elif [ "$$FE_N" -gt 0 ]; then SCOPE="fe-only"; \
+	  elif [ "$$BE_N" -gt 0 ]; then SCOPE="be-only"; \
+	  elif [ "$$ETC_N" -gt 0 ]; then SCOPE="etc-only"; \
+	  else SCOPE="none"; fi; \
+	  printf "%s 대비 변경 (merge-base 기준)\n" "$$REF"; \
+	  printf "  fe   : %s files\n" "$$FE_N"; \
+	  printf "  be   : %s files\n" "$$BE_N"; \
+	  printf "  기타 : %s files\n\n" "$$ETC_N"; \
+	  PV=$$(node -p "require('./$(FE_PKG)').version"); \
+	  IBV=$$(grep -m1 "CURRENT_PROJECT_VERSION = " $(IOS_PBXPROJ) | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
+	  ANC=$$(awk '/versionCode/ {print $$2}' $(ANDROID_GRADLE)); \
+	  BUILD=$$IBV; if [ "$$ANC" -gt "$$BUILD" ]; then BUILD=$$ANC; fi; \
+	  IFS=. read -r MA MI PA <<< "$$PV"; \
+	  Y=$$(date +%Y); M=$$((10#$$(date +%m))); D=$$((10#$$(date +%d))); \
+	  printf "scope: %s   (현재 버전: %s build %s)\n" "$$SCOPE" "$$PV" "$$BUILD"; \
+	  case "$$SCOPE" in \
+	    fe+be|fe-only) \
+	      printf "→ 릴리즈명 후보: v%s_%s  (bump-patch 기준 — minor/major 는 직접 판단)\n" "$$MA.$$MI.$$((PA+1))" "$$((BUILD+1))"; \
+	      if [ "$$SCOPE" = "fe+be" ]; then printf "→ BE 변경 포함: main push 시 Coolify 자동 배포됨\n"; fi;; \
+	    be-only) \
+	      printf "→ 릴리즈명 후보: be-v%s  (main push 시 Coolify 자동 배포됨)\n" "$$Y.$$M.$$D";; \
+	    etc-only) printf "→ fe/be 변경 없음 — 배포 영향 없는 변경만 있음 (docs 등)\n";; \
+	    none) printf "→ main 대비 변경 없음 — 릴리즈할 내용 없음\n";; \
+	  esac
 
 bump-patch:
 	@$(MAKE) -s _bump TYPE=patch
@@ -238,6 +277,18 @@ bump-major:
 	@$(MAKE) -s _bump TYPE=major
 bump-build:
 	@$(MAKE) -s _bump TYPE=build
+
+# BE 독립 버전 bump — CalVer (YYYY.M.D). 같은 날 재갱신 시 .1, .2 … suffix.
+bump-be:
+	@Y=$$(date +%Y); M=$$((10#$$(date +%m))); D=$$((10#$$(date +%d))); BASE="$$Y.$$M.$$D"; \
+	  CUR=$$(grep -m1 '^version = ' $(BE_PYPROJECT) | sed -E 's/version = "([^"]+)"/\1/'); \
+	  case "$$CUR" in \
+	    "$$BASE") NEW="$$BASE.1";; \
+	    "$$BASE".*) N=$${CUR##*.}; NEW="$$BASE.$$((N+1))";; \
+	    *) NEW="$$BASE";; \
+	  esac; \
+	  sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$$NEW\"/" $(BE_PYPROJECT); \
+	  echo "be/pyproject.toml: $$CUR → $$NEW"
 
 # 내부: TYPE 에 따라 새 마케팅/빌드 계산 후 _apply 호출
 # 빌드 번호 정책: TYPE=build 일 때만 +1. patch|minor|major 는 항상 유지.
@@ -264,13 +315,12 @@ _bump:
 	  fi; \
 	  $(MAKE) -s _apply NEW_MV="$$NEW_MV" NEW_BUILD="$$NEW_BUILD"
 
-# 내부: NEW_MV / NEW_BUILD 를 네 파일에 일괄 적용
+# 내부: NEW_MV / NEW_BUILD 를 세 파일에 일괄 적용 (BE 는 bump-be 로 독립 관리)
 _apply:
 	@sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $(NEW_MV);/g" $(IOS_PBXPROJ)
 	@sed -i '' -E "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $(NEW_BUILD);/g" $(IOS_PBXPROJ)
 	@sed -i '' -E "s/versionName \"[^\"]+\"/versionName \"$(NEW_MV)\"/" $(ANDROID_GRADLE)
 	@sed -i '' -E "s/versionCode [0-9]+/versionCode $(NEW_BUILD)/" $(ANDROID_GRADLE)
-	@sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$(NEW_MV)\"/" $(BE_PYPROJECT)
 	@cd $(FE_DIR) && npm version --no-git-tag-version --allow-same-version $(NEW_MV) >/dev/null
 	@$(MAKE) -s version
 
@@ -296,12 +346,14 @@ help:
 	@printf "                         (이후: Google Play Console 새 릴리즈에 AAB 첨부 수동)\n"
 	@printf "                         (사전: make bump-build && make build {ios|android})\n\n"
 	@printf "버전 관리\n"
-	@printf "  version                네 파일의 현재 마케팅/빌드 버전 표시\n"
+	@printf "  version                버전 파일의 현재 마케팅/빌드/BE 버전 표시\n"
+	@printf "  release-scope          main 대비 fe/be 변경 범위 + 릴리즈명 후보 표시\n"
 	@printf "  bump-patch             X.Y.Z → X.Y.(Z+1)            (버그 수정, build 유지)\n"
 	@printf "  bump-minor             X.Y.Z → X.(Y+1).0            (기능 추가, build 유지)\n"
 	@printf "  bump-major             X.Y.Z → (X+1).0.0            (breaking, build 유지)\n"
 	@printf "  bump-build             마케팅 동일, build 만 +1     (앱 업로드 시점에)\n"
-	@printf "  version-sync           fe/package.json 마케팅 + 최대 build 로 나머지 동기화\n"
-	@printf "  version-check          마케팅/빌드 버전이 모든 파일에서 일치하는지 검증\n\n"
+	@printf "  bump-be                be/pyproject.toml 만 CalVer 갱신 (BE 독립 버전)\n"
+	@printf "  version-sync           fe/package.json 마케팅 + 최대 build 로 FE 파일 동기화\n"
+	@printf "  version-check          FE 마케팅/빌드 버전 일치 검증 (BE 는 독립 — 제외)\n\n"
 	@printf "기타\n"
 	@printf "  help                   이 도움말 표시\n"
