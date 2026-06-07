@@ -1,0 +1,9 @@
+{
+  "name": "devtools",
+  "version": "0.1.0",
+  "description": "개인 개발 워크플로우 스킬 모음 — commit, fix, issue-start/finish, release, release-notes",
+  "author": {
+    "name": "freshope",
+    "email": "freshope@gmail.com"
+  }
+}

@@ -76,7 +76,7 @@ git flow release start {릴리즈명}
 
 ### 5. 출시 노트 / CHANGELOG
 
-- **fe 포함**: `release-notes-write` 스킬 호출 (프로젝트에 해당 스킬 가정이 안 맞으면 CHANGELOG.md 정리만). 산출물 검토 후 커밋.
+- **fe 포함**: `release-notes` 스킬 호출 (프로젝트에 해당 스킬 가정이 안 맞으면 CHANGELOG.md 정리만). 산출물 검토 후 커밋.
 - **be-only**: CHANGELOG.md 정리만 (스토어 노트 없음). 커밋.
 
 ### 6. 릴리즈 finish
@@ -107,18 +107,18 @@ GIT_MERGE_AUTOEDIT=no git flow release finish -m "{릴리즈명}" {릴리즈명}
 ```
 
 - be/ 변경이 없으면(fe-only) main push 경고 대신 `(be/ 변경 없음 — BE 재배포 안 됨)` 을 표기.
-- DB 마이그레이션이 release-notes-write 의 배포 체크리스트에 잡혔으면, **main push 전에 `supabase db push --linked` 선행**을 함께 안내.
+- DB 마이그레이션이 release-notes 의 배포 체크리스트에 잡혔으면, **main push 전에 `supabase db push --linked` 선행**을 함께 안내.
 
 ## 시나리오 요약
 
 | scope | 릴리즈명 | bump | 노트 | main push 효과 |
 |-------|---------|------|------|---------------|
-| fe-only | `v{X.Y.Z}_{N}` | bump-{type} + bump-build | release-notes-write | BE 재배포 없음 |
-| fe+be | `v{X.Y.Z}_{N}` | bump-{type} + bump-build + bump-be | release-notes-write | BE 자동 배포 (먼저 나감 — 하위호환 필수) |
+| fe-only | `v{X.Y.Z}_{N}` | bump-{type} + bump-build | release-notes | BE 재배포 없음 |
+| fe+be | `v{X.Y.Z}_{N}` | bump-{type} + bump-build + bump-be | release-notes | BE 자동 배포 (먼저 나감 — 하위호환 필수) |
 | be-only | `be-v{YYYY.M.D}` | bump-be | CHANGELOG 만 | BE 자동 배포 |
 
 ## 한계
 
 - push / 원격 조작 / 운영 서버 명령은 수행하지 않는다.
 - 스토어 제출(아카이브 업로드, 심사)은 범위 밖 — 명령 안내까지만.
-- MIN_SUPPORTED_VERSION 인상은 자동 판단하지 않는다 — release-notes-write 의 체크리스트에 따라 사용자가 결정 (양 스토어 승인 후에만 인상).
+- MIN_SUPPORTED_VERSION 인상은 자동 판단하지 않는다 — release-notes 의 체크리스트에 따라 사용자가 결정 (양 스토어 승인 후에만 인상).
