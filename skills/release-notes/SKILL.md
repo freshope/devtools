@@ -11,9 +11,9 @@ description: App Store Connect / Play Store Console 의 "이번 버전의 새로
 
 본 스킬은 아래 가정이 **모두 성립**하는 프로젝트에서만 동작한다. 하나라도 어긋나면 사용자에게 한 줄 보고 후 중단.
 
-1. **공용 Makefile** — 모노레포 루트에서 `~/workspace/devtools/Makefile.common` 을 include 하고, `make version` 으로 모든 버전 파일의 값을 출력한다.
-2. **버전 표기** — Git 태그는 `v{versionName}_{versionCode}` (구버전은 `v{versionName}+{versionCode}` 허용). `versionName` 은 SemVer, `versionCode` 는 단조 증가 정수. BE 단독 배포 태그(`be-vYYYY.M.D`)는 본 스킬과 무관 — 이전 빌드 탐색에서 제외한다.
-3. **버전 파일 3곳 동기화 (FE)** — `fe/package.json`, `fe/android/app/build.gradle`, `fe/ios/App/App.xcodeproj/project.pbxproj`. `be/pyproject.toml` 은 독립 버전(CalVer, `make bump-be`)으로 **동기화 대상이 아니다**.
+1. **공용 Makefile** — 모노레포 루트 Makefile 에서 `PROJECTS` 와 프로젝트별 변수를 선언하고 `~/workspace/devtools/Makefile.common` 을 include. `make version` 으로 모든 버전 파일의 값을 출력한다. 노트 대상은 **모바일 프로젝트** (`<p>_MOBILE := 1`, 기본 `fe` — 이하 `{모바일}` 로 표기).
+2. **버전 표기** — Git 태그는 `v{versionName}_{versionCode}` (구버전은 `v{versionName}+{versionCode}` 허용). `versionName` 은 SemVer, `versionCode` 는 단조 증가 정수. 백엔드 단독 배포 태그(`be-vYYYY.M.D`)는 본 스킬과 무관 — 이전 빌드 탐색에서 제외한다.
+3. **버전 파일 3곳 동기화 (모바일)** — `{모바일}/package.json`, `{모바일}/android/app/build.gradle`, `{모바일}/ios/App/App.xcodeproj/project.pbxproj`. 백엔드 `pyproject.toml` 은 독립 버전(CalVer, `make bump-be`)으로 **동기화 대상이 아니다**.
 4. **Git Flow** — `develop` → `release/v{name}_{code}` 브랜치를 컷해서 bump/태깅한다.
 5. **docs 구조** — `docs/issue-history/` (완료된 spec), `docs/decisions.md`, `docs/release-notes/` (본 스킬의 산출물 — 최신 버전 폴더 1개만 최상위에 두고, 과거 버전은 `docs/release-notes/old/` 아래에 보관).
 6. **디폴트 로케일** — `ko` (한국어). 별도 명시 없을 때 본문 언어는 한국어, 파일명은 `*-ko.md`.
@@ -27,7 +27,7 @@ description: App Store Connect / Play Store Console 의 "이번 버전의 새로
 권장 흐름:
 
 1. `develop` → `release/v{새버전}_{새코드}` 브랜치 컷
-2. 버전 3곳 bump 후 커밋 — `fe/package.json` `version`, `fe/android/app/build.gradle` `versionCode`/`versionName`, `fe/ios/App/App.xcodeproj/project.pbxproj` `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`. `make version-check` 로 3곳 일치 확인 (be/pyproject.toml 은 독립 — 비교하지 않음).
+2. 버전 3곳 bump 후 커밋 — `{모바일}/package.json` `version`, `{모바일}/android/app/build.gradle` `versionCode`/`versionName`, `{모바일}/ios/App/App.xcodeproj/project.pbxproj` `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`. `make version-check` 로 3곳 일치 확인 (백엔드 pyproject.toml 은 독립 — 비교하지 않음).
 3. **본 스킬 호출** — 가장 최근 태그(예: `v1.0.13_19`)를 "이전 빌드"로 잡고, 파일에서 읽은 새 버전으로 폴더 생성.
 4. 생성된 노트 검토/문구 조정 후 release 브랜치에 commit.
 5. 빌드·스토어 업로드 시 `app-store-ko.md` / `play-store-ko.md` 본문을 그대로 복붙.
@@ -118,7 +118,7 @@ bump 전(현재 파일 버전 == 직전 태그 버전) 호출하면 비교 기�
    - DB 마이그레이션: 필요 / 불필요 (필요 시 신규 SQL 파일명 + "BE 배포 전 `supabase db push --linked` 선행")
    - BE 배포: 필요 / 불필요 (사유)
    - MIN_SUPPORTED_VERSION: 현재값 `{값 또는 빈 값(OFF)}` — 변경 검토 필요 / 불필요 (사유)
-   - FE 스토어 제출: 필요 / 불필요(BE-only)
+   - 모바일 스토어 제출: 필요 / 불필요(BE-only)
    - **실행 순서**: 마이그레이션 → BE 배포(+ env 변경) → 스토어 제출
 
    ## 다음 빌드를 위한 메모
@@ -157,15 +157,15 @@ git status --porcelain
 
 출력이 비어 있지 않다면 (untracked/unstaged 변경 존재) 사용자에게 보고 후 중단. `..HEAD` 비교가 누락된 변경을 포착하지 못해 노트가 실제와 어긋날 수 있다. 사용자가 "현재 작업 트리 포함" 명시 시 진행하되 summary.md 에 "dirty tree 포함 초안" 표시.
 
-**1-c. 버전 메타데이터 수집 (FE 3곳)**
+**1-c. 버전 메타데이터 수집 (모바일 3곳)**
 
 다음을 모두 읽어 현재 버전을 확정한다.
 
-- `fe/package.json` → `version` (= versionName 후보)
-- `fe/android/app/build.gradle` → `versionCode`, `versionName`
-- `fe/ios/App/App.xcodeproj/project.pbxproj` → `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`
+- `{모바일}/package.json` → `version` (= versionName 후보)
+- `{모바일}/android/app/build.gradle` → `versionCode`, `versionName`
+- `{모바일}/ios/App/App.xcodeproj/project.pbxproj` → `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`
 
-세 곳의 marketing version (= versionName) 이 모두 일치하고, Android `versionCode` 와 iOS `CURRENT_PROJECT_VERSION` 이 동일해야 한다. 어긋나면 사용자에게 보고 후 중단. `make version` 출력을 그대로 보고해도 됨. **`be/pyproject.toml` 의 버전은 독립(CalVer)이므로 비교하지 않는다 — FE 버전과 다른 것이 정상.**
+세 곳의 marketing version (= versionName) 이 모두 일치하고, Android `versionCode` 와 iOS `CURRENT_PROJECT_VERSION` 이 동일해야 한다. 어긋나면 사용자에게 보고 후 중단. `make version` 출력을 그대로 보고해도 됨. **백엔드 `pyproject.toml` 의 버전은 독립(CalVer)이므로 비교하지 않는다 — 모바일 버전과 다른 것이 정상.**
 
 ### 2. 이전 빌드 식별
 
@@ -193,10 +193,10 @@ git tag --sort=-creatordate | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+[_+][0-9]+$' | he
 PREV={이전 태그}
 UPPER={HEAD 또는 v{대상버전}_{대상코드}}
 git log --no-merges --pretty=format:'%h%x09%ad%x09%s' --date=short ${PREV}..${UPPER}
-git diff --stat ${PREV}..${UPPER} -- fe/ be/ supabase/ docs/
+git diff --stat ${PREV}..${UPPER} -- {PROJECTS 의 모든 디렉토리 — 예: fe/ be/} supabase/ docs/
 ```
 
-> **스코프 주의**: `supabase/` 를 반드시 포함한다 (마이그레이션이 리포 루트에 있어 `-- fe/ be/ docs/` 만으로는 항상 누락된다). 6.5 단계 배포 영향 분석이 이 출력에 의존한다.
+> **스코프 주의**: `supabase/` 를 반드시 포함한다 (마이그레이션이 리포 루트에 있어 프로젝트 디렉토리만으로는 항상 누락된다). 6.5 단계 배포 영향 분석이 이 출력에 의존한다.
 
 추가로:
 - `docs/issue-history/` 에서 `${PREV}` 태그 날짜 이후 ~ `${UPPER}` 의 커밋 날짜 사이에 작성된 파일 목록
@@ -220,11 +220,11 @@ git diff --stat ${PREV}..${UPPER} -- fe/ be/ supabase/ docs/
 판별 휴리스틱 (도메인 중립):
 
 - `refactor:`, `chore:`, `test:`, `docs:`, `ci:`, `build:` prefix → **INTERNAL**
-- `feat(fe):`, `feat(be):` → 사용자 동선 영향 시 **NEW/IMPROVE**, 인프라성이면 **INTERNAL**
-- `fix(fe):`, `fix(be):` → 사용자 가시 증상이면 **FIX**, 빌드/타입 오류면 **INTERNAL**
+- `feat({프로젝트}):` (예: `feat(fe):`, `feat(be):`, `feat(admin-be):`) → 사용자 동선 영향 시 **NEW/IMPROVE**, 인프라성이면 **INTERNAL**
+- `fix({프로젝트}):` → 사용자 가시 증상이면 **FIX**, 빌드/타입 오류면 **INTERNAL**
 - 프로젝트의 **주요 화면/플로우 이름** (예: 로그인, 메인, 결제, 설정, 알림 등 — 이전 출시 노트나 `docs/issue-history/` 의 화면명에서 자동 수집)이 커밋 메시지에 언급되면 거의 항상 **NEW/IMPROVE/FIX**
 
-백엔드(be/) 변경의 사용자 가시성 판단 — **핵심 질문 하나**:
+백엔드(fastapi 프로젝트 — 예: `be/`) 변경의 사용자 가시성 판단 — **핵심 질문 하나**:
 
 > "이 변경 때문에 사용자가 받는 알림/메시지/응답/화면 결과가 달라지는가?"
 
@@ -237,7 +237,7 @@ git diff --stat ${PREV}..${UPPER} -- fe/ be/ supabase/ docs/
    - 테스트, 의존성 갱신, 모니터링/로깅
    - 스케줄러 내부 리팩토링, OpenAPI 스키마 정리만 한 경우
 
-> **BE 변경의 배포 시점 주의**: BE 는 main push 시 Coolify 로 즉시 배포되므로, 이전 FE 태그 이후의 be/ 변경은 이번 앱 빌드가 스토어에 나가기 전에 이미 라이브일 수 있다. 그래도 BE 단독 배포는 스토어 노트가 없었으므로, 사용자 가시(NEW/IMPROVE/FIX) 판정이면 이번 노트에 포함한다. 단, 직전 FE 릴리즈 노트에 이미 실린 항목은 제외.
+> **BE 변경의 배포 시점 주의**: BE 는 main push 시 Coolify 로 즉시 배포되므로, 이전 앱 태그 이후의 백엔드 변경은 이번 앱 빌드가 스토어에 나가기 전에 이미 라이브일 수 있다. 그래도 BE 단독 배포는 스토어 노트가 없었으므로, 사용자 가시(NEW/IMPROVE/FIX) 판정이면 이번 노트에 포함한다. 단, 직전 앱 릴리즈 노트에 이미 실린 항목은 제외.
 
 모호 처리:
 - 모호 항목이 발생하면 **즉시 묻지 말고** 분류를 잠정 라벨(예: `IMPROVE?`)로 진행
@@ -324,27 +324,27 @@ LC_ALL=en_US.UTF-8 wc -m docs/release-notes/v{ver}-b{code}-{날짜}/app-store-ko
 
 **(2) BE 배포**
 
-`${PREV}..${UPPER}` diff 에 `be/` 변경이 있으면 판정:
+`${PREV}..${UPPER}` diff 에 백엔드 프로젝트(예: `be/`) 변경이 있으면 판정 — 백엔드가 여럿이면 각각 판정:
 
-- `be/app/`, `be/pyproject.toml`, `be/Dockerfile`, `be/.env.production` 등 런타임/의존성/설정 변경 → **"BE 재배포 필요"**.
-- `be/tests/` 또는 `*.md` 만 변경 → 배포 불필요(요약에만 기록).
+- `{백엔드}/app/`(또는 src), `{백엔드}/pyproject.toml`, `{백엔드}/Dockerfile`, `{백엔드}/.env.production` 등 런타임/의존성/설정 변경 → **"BE 재배포 필요"**.
+- `{백엔드}/tests/` 또는 `*.md` 만 변경 → 배포 불필요(요약에만 기록).
 - 마이그레이션이 필요한 경우 **"마이그레이션 적용 후 BE 배포"** 로 순서를 함께 적는다.
 
 **(3) MIN_SUPPORTED_VERSION (강제 업데이트 게이트) — 자동 판정하지 말고 판단을 요청**
 
-`be/.env.production` 의 `MIN_SUPPORTED_VERSION` 현재 커밋된 값을 읽어 게이트 상태(빈 값 = OFF)를 먼저 보여준다. 그다음 breaking-change 신호 유무를 휴리스틱으로 제시하되 **자동으로 결론내지 않는다** — 최종 판단은 사용자가 한다.
+백엔드(기본 `be/`)의 `.env.production` 에서 `MIN_SUPPORTED_VERSION` 현재 커밋된 값을 읽어 게이트 상태(빈 값 = OFF)를 먼저 보여준다. 그다음 breaking-change 신호 유무를 휴리스틱으로 제시하되 **자동으로 결론내지 않는다** — 최종 판단은 사용자가 한다.
 
 - 신호 예: API 응답 필수 필드 추가/제거, 엔드포인트 제거·경로 변경, 구버전 클라이언트가 깨지는 스키마 변경.
 - 신호가 보이면: "구버전 앱이 이번 빌드의 BE 와 호환되지 않으면 `MIN_SUPPORTED_VERSION` 을 `{새 versionName}` 으로 올릴지 검토하세요" 로 안내.
-- **MIN 을 올리기로 하면 그 자체가 `be/.env.production` 변경 → BE 재배포를 수반**한다는 점을 연결해 적는다.
+- **MIN 을 올리기로 하면 그 자체가 백엔드 `.env.production` 변경 → BE 재배포를 수반**한다는 점을 연결해 적는다.
 - 신호가 없으면: "MIN_SUPPORTED_VERSION 변경 불필요 (현재값 `{값 또는 빈 값(OFF)}` 유지)".
 
-**(4) FE 스토어 제출**
+**(4) 모바일 스토어 제출**
 
-`fe/` 변경 유무로 판정. FE 는 Capacitor 네이티브 앱이라 "배포" = 새 빌드 + App Store/Play 제출이고, 출시 노트를 쓰는 행위 자체와 거의 동치라 대부분 "필요"다. 따라서 유용한 출력은 **음성 케이스를 짚어주는 것**:
+`{모바일}/` 변경 유무로 판정. 모바일 프로젝트는 Capacitor 네이티브 앱이라 "배포" = 새 빌드 + App Store/Play 제출이고, 출시 노트를 쓰는 행위 자체와 거의 동치라 대부분 "필요"다. 따라서 유용한 출력은 **음성 케이스를 짚어주는 것**:
 
-- `fe/` 변경 **없음** (BE-only 빌드) → **"스토어 제출 불필요 — BE 배포만으로 반영됨"** 을 명시.
-- `fe/` 변경 있음 → "새 앱 빌드 + 스토어 제출 필요" (versionCode bump 가 이를 전제).
+- `{모바일}/` 변경 **없음** (BE-only 빌드) → **"스토어 제출 불필요 — BE 배포만으로 반영됨"** 을 명시.
+- `{모바일}/` 변경 있음 → "새 앱 빌드 + 스토어 제출 필요" (versionCode bump 가 이를 전제).
 
 ### 6.7. 이전 폴더 보관 처리
 
@@ -365,7 +365,7 @@ old/ 이동: (이동한 이전 버전 폴더 목록, 없으면 "없음")
 1. DB 마이그레이션: 필요(신규 SQL N개 → BE 배포 전 `supabase db push --linked`) / 불필요
 2. BE 배포: 필요(사유) / 불필요
 3. MIN_SUPPORTED_VERSION: 현재 `{값 또는 OFF}` — 변경 검토 필요(사유) / 불필요
-4. FE 스토어 제출: 필요 / 불필요(BE-only 빌드)
+4. 모바일 스토어 제출: 필요 / 불필요(BE-only 빌드)
 
 다음 작업:
 - 표현/항목 조정이 필요하면 "이 부분을 ~로 바꿔줘" 형태로 알려주세요 → 같은 폴더 in-place 수정
@@ -391,7 +391,7 @@ old/ 이동: (이동한 이전 버전 폴더 목록, 없으면 "없음")
 
 - 본 스킬은 코드를 변경하거나 버전을 올리지 않는다. 버전 bump 와 태그 생성은 사용자가 직접 수행.
 - "이번 빌드"의 정의가 모호하면(태그 없음, 작업 브랜치) 사용자에게 확인 후 진행.
-- be/ 와 fe/ 가 같은 빌드 안에서 함께 변경됐어도 노트는 폴더 하나에 모은다 — 백엔드 단독 배포 노트가 필요하면 별도 호출.
+- 백엔드와 모바일이 같은 빌드 안에서 함께 변경됐어도 노트는 폴더 하나에 모은다 — 백엔드 단독 배포 노트가 필요하면 별도 호출.
 - 노트 본문은 사실 정리 + 톤 가이드를 따른 초안. **디자인/마케팅/법무 검토를 대체하지 않음** — 캐치프레이즈·키워드·법적 표현이 들어가야 하는 빌드라면 별도 검토 필수.
 - 한국어 외 다국어 노트는 별도 호출이 필요. 자동 번역하지 않음 (어색한 번역으로 심사 영향 가능).
 - App Store Connect Promotional Text / Description / Keywords, Play Console 앱 설명 등 비-What's New 입력란은 본 스킬 범위 밖 (위 "이 스킬이 다루지 않는 항목" 참고).
