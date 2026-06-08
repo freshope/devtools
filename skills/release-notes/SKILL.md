@@ -14,7 +14,7 @@ description: App Store Connect / Play Store Console 의 "이번 버전의 새로
 1. **공용 Makefile** — 모노레포 루트 Makefile 에서 `PROJECTS` 와 프로젝트별 변수를 선언하고 `~/workspace/devtools/Makefile.common` 을 include. `make version` 으로 모든 버전 파일의 값을 출력한다. 노트 대상은 **모바일 프로젝트** (`<p>_MOBILE := 1`, 기본 `fe` — 이하 `{모바일}` 로 표기).
 2. **버전 표기** — Git 태그는 `{모바일}-v{versionName}_{versionCode}` (예: `fe-v1.2.4_41`. 구버전은 prefix 없는 `v{...}_{...}` 또는 `v{...}+{...}` 허용 — 2단계 정규식이 둘 다 매칭). `versionName` 은 SemVer, `versionCode` 는 단조 증가 정수. 백엔드/타 모바일 프로젝트 태그(`be-v{X.Y.Z}`, `{다른모바일}-v...`)는 본 스킬과 무관 — 2단계 정규식 `^({모바일}-)?v...[_+]...$` 가 자연히 제외한다.
 3. **버전 파일 3곳 동기화 (모바일)** — `{모바일}/package.json`, `{모바일}/android/app/build.gradle`, `{모바일}/ios/App/App.xcodeproj/project.pbxproj`. 백엔드 `pyproject.toml` 은 독립 버전(SemVer, `make bump-{patch|minor|major} <백엔드>`)으로 **동기화 대상이 아니다**.
-4. **Git Flow** — `develop` → `release/v{name}_{code}` 브랜치를 컷해서 bump/태깅한다.
+4. **Git Flow** — `develop` → `release/{모바일}-v{name}_{code}` 브랜치(= 대표 태그명, `release` 스킬이 생성)를 컷해서 bump/태깅한다.
 5. **docs 구조** — `docs/issue-history/` (완료된 spec), `docs/decisions.md`, `docs/release-notes/` (본 스킬의 산출물 — 최신 버전 폴더 1개만 최상위에 두고, 과거 버전은 `docs/release-notes/old/` 아래에 보관).
 6. **디폴트 로케일** — `ko` (한국어). 별도 명시 없을 때 본문 언어는 한국어, 파일명은 `*-ko.md`.
 
@@ -22,11 +22,11 @@ description: App Store Connect / Play Store Console 의 "이번 버전의 새로
 
 ## 호출 시점 (Git Flow 통합)
 
-권장 시점은 **`release/v{새버전}_{새코드}` 브랜치에서 버전 bump 커밋이 끝난 직후**. 그 순간이 "이 빌드에 들어갈 내용 freeze + 폴더명에 쓸 버전 번호 확정"이 동시에 성립하는 유일한 시점이라, 노트 본문과 폴더명이 어긋날 가능성이 가장 낮다.
+권장 시점은 **`release/{모바일}-v{새버전}_{새코드}` 브랜치에서 버전 bump 커밋이 끝난 직후**. 그 순간이 "이 빌드에 들어갈 내용 freeze + 폴더명에 쓸 버전 번호 확정"이 동시에 성립하는 유일한 시점이라, 노트 본문과 폴더명이 어긋날 가능성이 가장 낮다.
 
 권장 흐름:
 
-1. `develop` → `release/v{새버전}_{새코드}` 브랜치 컷
+1. `develop` → `release/{모바일}-v{새버전}_{새코드}` 브랜치 컷
 2. 버전 3곳 bump 후 커밋 — `{모바일}/package.json` `version`, `{모바일}/android/app/build.gradle` `versionCode`/`versionName`, `{모바일}/ios/App/App.xcodeproj/project.pbxproj` `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`. `make version-check` 로 3곳 일치 확인 (백엔드 pyproject.toml 은 독립 — 비교하지 않음).
 3. **본 스킬 호출** — 가장 최근 태그(예: `{모바일}-v1.0.13_19`)를 "이전 빌드"로 잡고, 파일에서 읽은 새 버전으로 폴더 생성.
 4. 생성된 노트 검토/문구 조정 후 release 브랜치에 commit.

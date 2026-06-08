@@ -13,7 +13,7 @@ description: devtools Makefile.common 을 쓰는 모노레포(invest-note, today
 
 1. **공용 Makefile** — 루트 Makefile 에서 `PROJECTS` 와 프로젝트별 변수(`<p>_FRAMEWORK`, `<p>_MOBILE` 등)를 선언하고 `~/workspace/devtools/Makefile.common` 을 include. `release-scope`, `bump-{patch|minor|major|build}`, `version-check` 타깃 사용 가능. `bump-{patch|minor|major}` 는 임의 프로젝트명을 마지막 인자로 받고(생략 시 모바일 기본 대상), `bump-build` 는 모바일 전용. 모바일 빌드/아카이브 타깃도 프로젝트명을 인자로 받음.
 2. **Git Flow** — `develop`(통합) / `main`(운영) / `release/*`. release finish 는 `-n` 으로 자동 태깅을 끄고, 변경된 프로젝트별 태그를 main 머지 커밋에 수동 주입한다 (6단계).
-3. **태그 규칙** — 변경된 각 프로젝트마다 태그 1개. `{프로젝트}-v{X.Y.Z}` (모바일은 `{프로젝트}-v{X.Y.Z}_{build}`). 예: `fe-v1.2.4_41` / `be-v0.5.1` / `admin-be-v2.0.1`. 모든 태그 SemVer. **대표 태그**(= 릴리즈 브랜치명) = 모바일이 변경됐으면 그 모바일 태그, 아니면 첫 변경 백엔드 태그.
+3. **태그 규칙** — 변경된 각 프로젝트마다 태그 1개. `{프로젝트}-v{X.Y.Z}` (모바일은 `{프로젝트}-v{X.Y.Z}_{build}`). 예: `fe-v1.2.4_41` / `be-v0.5.1` / `admin-be-v2.0.1`. 모든 태그 SemVer. **대표 태그**(= 릴리즈 브랜치명) = 모바일 > 백엔드 > 기타(비모바일 nextjs) 순으로 변경된 첫 프로젝트의 태그.
 4. **버전 체계** — 모바일 프로젝트 3곳(package.json, Android gradle, iOS pbxproj) 동기화. 백엔드 `pyproject.toml` 은 독립 SemVer (`make bump-{patch|minor|major} <백엔드>` 로 갱신, 빌드 번호 없음).
 5. **배포 트리거** — main push 시 Coolify 가 백엔드 프로젝트(예: `be/`) 변경을 감지해 자동 배포한다 (Watch Paths). 모바일 앱은 스토어 제출로만 배포.
 
@@ -31,7 +31,7 @@ description: devtools Makefile.common 을 쓰는 모노레포(invest-note, today
 ```sh
 git branch --show-current   # develop 이어야 함
 git status --porcelain      # 비어 있어야 함
-make version-check          # 모바일 버전 3곳 일치
+make version-check          # 모바일 버전 3곳 일치 (모바일 프로젝트가 있을 때만 — 모바일 없는 레포면 _require-mobile 로 실패하므로 생략)
 ```
 
 - `release/*` 브랜치에 이미 있으면 → "진행 중인 릴리즈 이어가기" 모드: 아래 단계 중 남은 것부터 재개.
@@ -57,7 +57,7 @@ make release-scope
 - 변경된 **각 프로젝트**의 태그를 확정한다:
   - 모바일: `{프로젝트}-v{bump 후 버전}_{빌드+1}` (예: `fe-v1.2.4_41`)
   - 백엔드/기타: `{프로젝트}-v{bump 후 버전}` (예: `be-v0.5.1`)
-- **대표 태그** = 릴리즈 브랜치명. 모바일이 변경됐으면 그 모바일 태그, 아니면 첫 변경 백엔드 태그.
+- **대표 태그** = 릴리즈 브랜치명. 모바일 > 백엔드 > 기타(비모바일 nextjs) 순으로 변경된 첫 프로젝트의 태그.
 - 확정한 태그 목록 + 대표 태그를 사용자에게 보고하고 진행.
 
 ### 3. 릴리즈 브랜치 시작
@@ -106,8 +106,8 @@ git tag -a -m "{프로젝트}-v{...}" {프로젝트}-v{...} main
   git push origin main          ⚠️ 백엔드 변경 포함 — push 즉시 Coolify 가 운영 BE 를 자동 배포합니다
   git push origin {태그1} {태그2} ...     # 변경된 프로젝트 태그 전부
 
-(모바일 포함 시) 이후 앱 빌드/제출:
-  make build && make archive ios / make archive android
+(모바일 포함 시) 이후 앱 빌드/제출 (대상 모바일 프로젝트명 명시 — 생략 시 기본 모바일):
+  make build <모바일> && make archive ios <모바일> / make archive android <모바일>
 ```
 
 - 백엔드 변경이 없으면(모바일-only) main push 경고 대신 `(백엔드 변경 없음 — BE 재배포 안 됨)` 을 표기.

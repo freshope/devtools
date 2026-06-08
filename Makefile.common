@@ -43,6 +43,8 @@ $(foreach p,$(PROJECTS),$(if $(filter fastapi,$($(p)_FRAMEWORK)),\
 
 MOBILE_PROJECTS  := $(strip $(foreach p,$(PROJECTS),$(if $(filter 1,$($(p)_MOBILE)),$(p))))
 BACKEND_PROJECTS := $(strip $(foreach p,$(PROJECTS),$(if $(filter fastapi,$($(p)_FRAMEWORK)),$(p))))
+# 기타: 모바일도 백엔드도 아닌 프로젝트 (비모바일 nextjs 등) — package.json 독립 버전
+OTHER_PROJECTS   := $(strip $(filter-out $(MOBILE_PROJECTS) $(BACKEND_PROJECTS),$(PROJECTS)))
 MOBILE_DEFAULT  ?= $(firstword $(MOBILE_PROJECTS))
 
 # 이번 호출의 모바일(M) 대상 — goal 의 모바일 프로젝트명 인자 우선, 없으면 기본값
@@ -252,6 +254,7 @@ _archive-android:
 #   - 마케팅 버전: <모바일>/package.json, iOS MARKETING_VERSION, Android versionName
 #   - 빌드 번호  : iOS CURRENT_PROJECT_VERSION, Android versionCode
 #   - 백엔드 버전: <백엔드>/pyproject.toml — 모바일과 독립 (SemVer, bump-{patch|minor|major} <백엔드> 로 갱신, 빌드 번호 없음)
+#   - 기타 버전  : <기타>/package.json — 비모바일 nextjs 등, 모바일과 독립 (SemVer, bump-{patch|minor|major} <기타>, 빌드 번호 없음)
 # 진실 소스: <모바일>/package.json 의 version (마케팅), max(iOS,Android) build (빌드 번호).
 # bump 명령은 세 파일을 한 번에 갱신 → 드리프트 발생 방지.
 # 빌드 번호는 iOS/Android 앱 스토어 업로드 식별자이므로 앱 재빌드가 동반될 때만 증가.
@@ -285,6 +288,13 @@ version:
 	  printf "Backend version (독립, SemVer)\n"; \
 	  for f in $(addsuffix /pyproject.toml,$(BACKEND_PROJECTS)); do \
 	    v=$$(grep -m1 '^version = ' $$f | sed -E 's/version = "([^"]+)"/\1/'); \
+	    printf "  %-22s: %s\n" "$$f" "$$v"; \
+	  done; \
+	fi
+	@if [ -n "$(OTHER_PROJECTS)" ]; then \
+	  printf "기타 version (독립, SemVer)\n"; \
+	  for f in $(addsuffix /package.json,$(OTHER_PROJECTS)); do \
+	    v=$$(node -p "require('./$$f').version"); \
 	    printf "  %-22s: %s\n" "$$f" "$$v"; \
 	  done; \
 	fi
@@ -386,19 +396,24 @@ bump-major: _require-project
 bump-build: _require-project
 	@$(MAKE) -s _bump M=$(P) TYPE=build
 
-# 내부: 대상 프로젝트(M) 가 모바일이면 마케팅/빌드 3파일, 백엔드면 pyproject.toml 만 갱신.
+# 내부: 대상 프로젝트(M) 가 모바일이면 마케팅/빌드 3파일, 백엔드면 pyproject.toml,
+#   기타(비모바일 nextjs 등)면 package.json 만 갱신.
 # 빌드 번호 정책: 모바일에서 TYPE=build 일 때만 +1, patch|minor|major 는 유지.
-#   백엔드는 빌드 번호 개념이 없어 TYPE=build 를 거부.
+#   비모바일(백엔드/기타)은 빌드 번호 개념이 없어 TYPE=build 를 거부.
 _bump:
 	@case " $(MOBILE_PROJECTS) " in *" $(M) "*) IS_MOBILE=1;; *) IS_MOBILE=0;; esac; \
+	  case " $(BACKEND_PROJECTS) " in *" $(M) "*) IS_BACKEND=1;; *) IS_BACKEND=0;; esac; \
+	  if [ "$$IS_MOBILE" != "1" ] && [ "$(TYPE)" = "build" ]; then \
+	    echo "build 번호는 모바일 전용 — $(M) 는 비모바일 프로젝트"; exit 1; \
+	  fi; \
 	  if [ "$$IS_MOBILE" = "1" ]; then \
 	    CUR=$$(node -p "require('./$(M_PKG)').version"); SRC="$(M_PKG)"; \
-	  else \
-	    if [ "$(TYPE)" = "build" ]; then \
-	      echo "build 번호는 모바일 전용 — $(M) 는 백엔드 프로젝트"; exit 1; \
-	    fi; \
+	  elif [ "$$IS_BACKEND" = "1" ]; then \
 	    SRC="$(M)/pyproject.toml"; \
 	    CUR=$$(grep -m1 '^version = ' "$$SRC" | sed -E 's/version = "([^"]+)"/\1/'); \
+	  else \
+	    SRC="$(M)/package.json"; \
+	    CUR=$$(node -p "require('./$$SRC').version"); \
 	  fi; \
 	  if ! printf "%s\n" "$$CUR" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then \
 	    echo "$$SRC 의 version 이 SemVer 가 아님: $$CUR"; exit 1; \
@@ -417,13 +432,16 @@ _bump:
 	    CUR_BUILD=$$IBV; if [ "$$ANC" -gt "$$CUR_BUILD" ]; then CUR_BUILD=$$ANC; fi; \
 	    if [ "$(TYPE)" = "build" ]; then NEW_BUILD=$$((CUR_BUILD + 1)); else NEW_BUILD=$$CUR_BUILD; fi; \
 	    $(MAKE) -s _apply M=$(M) NEW_MV="$$NEW_MV" NEW_BUILD="$$NEW_BUILD"; \
-	  else \
+	  elif [ "$$IS_BACKEND" = "1" ]; then \
 	    sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$$NEW_MV\"/" "$$SRC"; \
+	    echo "$$SRC: $$CUR → $$NEW_MV"; \
+	  else \
+	    (cd $(M) && npm version --no-git-tag-version --allow-same-version "$$NEW_MV" >/dev/null); \
 	    echo "$$SRC: $$CUR → $$NEW_MV"; \
 	  fi
 
 # 내부: NEW_MV / NEW_BUILD 를 모바일 프로젝트의 세 파일에 일괄 적용
-# (백엔드는 bump-{patch|minor|major} <백엔드> 로 pyproject.toml 만 독립 갱신)
+# (백엔드/기타는 bump-{patch|minor|major} <프로젝트> 로 pyproject.toml/package.json 만 독립 갱신)
 _apply:
 	@sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $(NEW_MV);/g" $(M_PBXPROJ)
 	@sed -i '' -E "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $(NEW_BUILD);/g" $(M_PBXPROJ)
@@ -453,7 +471,7 @@ help:
 	@printf "                         android: gradlew bundleRelease → AAB 폴더 오픈\n"
 	@printf "                         (사전: make bump-build && make build {ios|android})\n\n"
 	@printf "버전 관리 — bump-* 는 [프로젝트] 지정 가능 (생략 시 모바일 기본: $(MOBILE_DEFAULT))\n"
-	@printf "           모바일: 마케팅 3파일 / 백엔드: pyproject.toml (둘 다 SemVer)\n"
+	@printf "           모바일: 마케팅 3파일 / 백엔드: pyproject.toml / 기타: package.json (모두 SemVer)\n"
 	@printf "  version                현재 마케팅/빌드/백엔드 버전 표시\n"
 	@printf "  release-scope          main 대비 프로젝트별 변경 범위 + 프로젝트별 태그 후보 표시\n"
 	@printf "  bump-patch [프로젝트]  X.Y.Z → X.Y.(Z+1)            (버그 수정, 모바일 build 유지)\n"
