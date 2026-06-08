@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: App Store Connect / Play Store Console 의 "이번 버전의 새로운 기능" 입력란에 그대로 붙여 넣을 수 있는 출시 노트를 작성한다. 이전 빌드 태그(`v{versionName}_{versionCode}`) 이후의 git 로그와 `docs/issue-history/` 를 근거 자료로 사용한다. "출시 노트 작성", "릴리즈 노트", "스토어 등록 문구", "What's New 문구", "Play/Apple 등록용 문구", "지난 버전 노트", "v1.0.x 노트 정리", "소급 출시 노트" 요청 시 사용.
+description: App Store Connect / Play Store Console 의 "이번 버전의 새로운 기능" 입력란에 그대로 붙여 넣을 수 있는 출시 노트를 작성한다. 이전 빌드 태그(`{모바일}-v{versionName}_{versionCode}`, 구버전은 prefix 없는 `v{...}_{...}`) 이후의 git 로그와 `docs/issue-history/` 를 근거 자료로 사용한다. "출시 노트 작성", "릴리즈 노트", "스토어 등록 문구", "What's New 문구", "Play/Apple 등록용 문구", "지난 버전 노트", "v1.0.x 노트 정리", "소급 출시 노트" 요청 시 사용.
 ---
 
 # release-notes
@@ -12,8 +12,8 @@ description: App Store Connect / Play Store Console 의 "이번 버전의 새로
 본 스킬은 아래 가정이 **모두 성립**하는 프로젝트에서만 동작한다. 하나라도 어긋나면 사용자에게 한 줄 보고 후 중단.
 
 1. **공용 Makefile** — 모노레포 루트 Makefile 에서 `PROJECTS` 와 프로젝트별 변수를 선언하고 `~/workspace/devtools/Makefile.common` 을 include. `make version` 으로 모든 버전 파일의 값을 출력한다. 노트 대상은 **모바일 프로젝트** (`<p>_MOBILE := 1`, 기본 `fe` — 이하 `{모바일}` 로 표기).
-2. **버전 표기** — Git 태그는 `v{versionName}_{versionCode}` (구버전은 `v{versionName}+{versionCode}` 허용). `versionName` 은 SemVer, `versionCode` 는 단조 증가 정수. 백엔드 단독 배포 태그(`be-vYYYY.M.D`)는 본 스킬과 무관 — 이전 빌드 탐색에서 제외한다.
-3. **버전 파일 3곳 동기화 (모바일)** — `{모바일}/package.json`, `{모바일}/android/app/build.gradle`, `{모바일}/ios/App/App.xcodeproj/project.pbxproj`. 백엔드 `pyproject.toml` 은 독립 버전(CalVer, `make bump-be`)으로 **동기화 대상이 아니다**.
+2. **버전 표기** — Git 태그는 `{모바일}-v{versionName}_{versionCode}` (예: `fe-v1.2.4_41`. 구버전은 prefix 없는 `v{...}_{...}` 또는 `v{...}+{...}` 허용 — 2단계 정규식이 둘 다 매칭). `versionName` 은 SemVer, `versionCode` 는 단조 증가 정수. 백엔드/타 모바일 프로젝트 태그(`be-v{X.Y.Z}`, `{다른모바일}-v...`)는 본 스킬과 무관 — 2단계 정규식 `^({모바일}-)?v...[_+]...$` 가 자연히 제외한다.
+3. **버전 파일 3곳 동기화 (모바일)** — `{모바일}/package.json`, `{모바일}/android/app/build.gradle`, `{모바일}/ios/App/App.xcodeproj/project.pbxproj`. 백엔드 `pyproject.toml` 은 독립 버전(SemVer, `make bump-{patch|minor|major} <백엔드>`)으로 **동기화 대상이 아니다**.
 4. **Git Flow** — `develop` → `release/v{name}_{code}` 브랜치를 컷해서 bump/태깅한다.
 5. **docs 구조** — `docs/issue-history/` (완료된 spec), `docs/decisions.md`, `docs/release-notes/` (본 스킬의 산출물 — 최신 버전 폴더 1개만 최상위에 두고, 과거 버전은 `docs/release-notes/old/` 아래에 보관).
 6. **디폴트 로케일** — `ko` (한국어). 별도 명시 없을 때 본문 언어는 한국어, 파일명은 `*-ko.md`.
@@ -28,10 +28,10 @@ description: App Store Connect / Play Store Console 의 "이번 버전의 새로
 
 1. `develop` → `release/v{새버전}_{새코드}` 브랜치 컷
 2. 버전 3곳 bump 후 커밋 — `{모바일}/package.json` `version`, `{모바일}/android/app/build.gradle` `versionCode`/`versionName`, `{모바일}/ios/App/App.xcodeproj/project.pbxproj` `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`. `make version-check` 로 3곳 일치 확인 (백엔드 pyproject.toml 은 독립 — 비교하지 않음).
-3. **본 스킬 호출** — 가장 최근 태그(예: `v1.0.13_19`)를 "이전 빌드"로 잡고, 파일에서 읽은 새 버전으로 폴더 생성.
+3. **본 스킬 호출** — 가장 최근 태그(예: `{모바일}-v1.0.13_19`)를 "이전 빌드"로 잡고, 파일에서 읽은 새 버전으로 폴더 생성.
 4. 생성된 노트 검토/문구 조정 후 release 브랜치에 commit.
 5. 빌드·스토어 업로드 시 `app-store-ko.md` / `play-store-ko.md` 본문을 그대로 복붙.
-6. `release/*` → `main` + `develop` 머지하면서 `v{새버전}_{새코드}` 태그 부여 — 노트도 동일 커밋에 포함되어 따라 들어감.
+6. `release/*` → `main` + `develop` 머지하면서 `{모바일}-v{새버전}_{새코드}` 태그 부여 — 노트도 동일 커밋에 포함되어 따라 들어감.
 
 bump 이후에 hotfix 가 추가 commit 되면 같은 폴더에서 노트만 갱신하면 된다 (재호출 가능).
 
@@ -41,7 +41,7 @@ bump 전(현재 파일 버전 == 직전 태그 버전) 호출하면 비교 기�
 
 스킬 호출 시 사용자가 버전을 함께 전달하면(예: "출시 노트 작성 v1.0.14_20", "/release-notes 1.0.14 build 20"), 그 값을 우선해서 사용한다. 파싱 규칙:
 
-- 형식: `v{versionName}_{versionCode}` 또는 `{versionName} {versionCode}` 또는 단독 `{versionName}` (versionCode 생략 시 file 에서 읽음)
+- 형식: `{모바일}-v{versionName}_{versionCode}` (구버전 prefix 없는 `v{...}_{...}` 도 허용) 또는 `{versionName} {versionCode}` 또는 단독 `{versionName}` (versionCode 생략 시 file 에서 읽음). prefix 는 있으면 떼고 versionName/versionCode 만 사용.
 - versionName: SemVer 형태 (`1.0.14`)
 - versionCode: 정수 (`20`)
 
@@ -73,7 +73,7 @@ bump 전(현재 파일 버전 == 직전 태그 버전) 호출하면 비교 기�
 
 폴더명의 `{YYYY-MM-DD}` 규칙:
 - 대상 버전이 아직 태그되지 않음 → **작성일(오늘)**
-- 대상 버전이 이미 태그됨 (소급 작성) → **그 태그의 commit 날짜** (`git log -1 --format=%cs v{ver}_{code}`)
+- 대상 버전이 이미 태그됨 (소급 작성) → **그 태그의 commit 날짜** (`git log -1 --format=%cs {모바일}-v{ver}_{code}`, 구버전 태그면 prefix 없는 `v{ver}_{code}`)
 
 ### 폴더 보관 규칙 (최신 1개만 최상위)
 
@@ -165,15 +165,16 @@ git status --porcelain
 - `{모바일}/android/app/build.gradle` → `versionCode`, `versionName`
 - `{모바일}/ios/App/App.xcodeproj/project.pbxproj` → `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`
 
-세 곳의 marketing version (= versionName) 이 모두 일치하고, Android `versionCode` 와 iOS `CURRENT_PROJECT_VERSION` 이 동일해야 한다. 어긋나면 사용자에게 보고 후 중단. `make version` 출력을 그대로 보고해도 됨. **백엔드 `pyproject.toml` 의 버전은 독립(CalVer)이므로 비교하지 않는다 — 모바일 버전과 다른 것이 정상.**
+세 곳의 marketing version (= versionName) 이 모두 일치하고, Android `versionCode` 와 iOS `CURRENT_PROJECT_VERSION` 이 동일해야 한다. 어긋나면 사용자에게 보고 후 중단. `make version` 출력을 그대로 보고해도 됨. **백엔드 `pyproject.toml` 의 버전은 독립(SemVer)이므로 비교하지 않는다 — 모바일 버전과 다른 것이 정상.**
 
 ### 2. 이전 빌드 식별
 
 ```sh
-git tag --sort=-creatordate | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+[_+][0-9]+$' | head -10
+# {모바일} = 모바일 프로젝트명 (예: fe). 신규 prefix 태그와 구버전 prefix 없는 태그를 모두 매칭.
+git tag --sort=-creatordate | grep -E '^({모바일}-)?v[0-9]+\.[0-9]+\.[0-9]+[_+][0-9]+$' | head -10
 ```
 
-기본은 가장 최근 태그(예: `v1.0.13_19`)를 "이전 빌드"로 잡는다. 단, hotfix 가 늦게 태깅돼 `creatordate` 순서가 의도와 어긋날 수 있으므로 다음을 검증:
+기본은 가장 최근 태그(예: `{모바일}-v1.0.13_19` 또는 구버전 `v1.0.13_19`)를 "이전 빌드"로 잡는다. 단, hotfix 가 늦게 태깅돼 `creatordate` 순서가 의도와 어긋날 수 있으므로 다음을 검증:
 
 - 상위 5개 후보를 사용자가 입력한 대상 버전과 비교 — 대상보다 작은 가장 큰 버전을 선택 (versionCode 정수 비교 우선)
 - 후보 간 versionCode 순서와 `creatordate` 순서가 일치하지 않으면 사용자에게 한 줄 보고: "최근 태그 정렬에 의문 있음 — `vA_a` (날짜 X) vs `vB_b` (날짜 Y). `since v...` 로 명시 권장"
@@ -187,11 +188,11 @@ git tag --sort=-creatordate | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+[_+][0-9]+$' | he
 비교 상한(upper bound)을 결정한다.
 
 - 대상 버전이 **아직 태그되지 않음** (현재 릴리즈 준비 중) → 상한 = `HEAD`
-- 대상 버전이 **이미 태그됨** (과거 버전 소급 작성) → 상한 = 해당 태그 (`v{ver}_{code}`)
+- 대상 버전이 **이미 태그됨** (과거 버전 소급 작성) → 상한 = 해당 태그 (`{모바일}-v{ver}_{code}`, 구버전이면 prefix 없는 형태)
 
 ```sh
 PREV={이전 태그}
-UPPER={HEAD 또는 v{대상버전}_{대상코드}}
+UPPER={HEAD 또는 {모바일}-v{대상버전}_{대상코드}}
 git log --no-merges --pretty=format:'%h%x09%ad%x09%s' --date=short ${PREV}..${UPPER}
 git diff --stat ${PREV}..${UPPER} -- {PROJECTS 의 모든 디렉토리 — 예: fe/ be/} supabase/ docs/
 ```
