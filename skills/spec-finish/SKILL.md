@@ -1,12 +1,12 @@
 ---
-name: issue-finish
-description: 현재 feature 작업을 마무리한다. docs 검토·업데이트 → issue-current.md 완료 처리 후 issue-history 이동 → develop merge 및 브랜치 정리. "스펙 마무리", "작업 마무리", "issue-finish", "feature 마무리" 요청 시 사용.
+name: spec-finish
+description: 현재 feature 작업을 마무리한다. docs 검토·업데이트 → spec-current.md 완료 처리 후 spec-history 이동 → develop merge 및 브랜치 정리. "스펙 마무리", "작업 마무리", "spec-finish", "feature 마무리" 요청 시 사용.
 ---
 
-# issue-finish
+# spec-finish
 
 현재 feature 작업을 마무리합니다.
-docs 파일 검토 및 업데이트 → issue-current.md 완료 처리 후 issue-history 이동 → develop으로 merge 후 브랜치 정리.
+docs 파일 검토 및 업데이트 → spec-current.md 완료 처리 후 spec-history 이동 → develop으로 merge 후 브랜치 정리.
 
 ## 실행 단계
 
@@ -15,16 +15,16 @@ docs 파일 검토 및 업데이트 → issue-current.md 완료 처리 후 issue
 다음을 동시에 실행합니다:
 
 1. `git branch --show-current` — 현재 브랜치명 확인 (base 브랜치가 아닌지 확인)
-2. `docs/issue-current.md` 읽기 — 기능명, 구현 체크리스트 파악
+2. `docs/spec-current.md` 읽기 — 기능명, 구현 체크리스트 파악
 3. `git log develop..HEAD --oneline` — 완료된 커밋 목록 확인
 
 현재 브랜치가 `main`, `develop`, `master` 중 하나이면 **중단**:
 ```
 ⚠️ 현재 브랜치가 <브랜치명>입니다.
-issue-finish는 feature 브랜치에서 실행해야 합니다.
+spec-finish는 feature 브랜치에서 실행해야 합니다.
 ```
 
-`issue-current.md`가 비어 있거나 플레이스홀더이면 **중단**:
+`spec-current.md`가 비어 있거나 플레이스홀더이면 **중단**:
 ```
 ⚠️ 진행 중인 작업이 없습니다.
 ```
@@ -39,7 +39,7 @@ issue-finish는 feature 브랜치에서 실행해야 합니다.
 
 **backlog.md**
 
-- issue-current.md "우려사항/리스크", "TODO" 섹션에서 아직 미등록된 후속 작업이 있는지 확인
+- spec-current.md "우려사항/리스크", "TODO" 섹션에서 아직 미등록된 후속 작업이 있는지 확인
 - 구현 중 발생한 기술 부채, 미완성 항목 중 기록이 필요한 것
 
 **decisions.md**
@@ -91,9 +91,9 @@ git commit -m "docs: feature 완료 후 문서 업데이트"
 
 ---
 
-### 3단계 — issue-current.md 업데이트
+### 3단계 — spec-current.md 업데이트
 
-`docs/issue-current.md`를 편집합니다:
+`docs/spec-current.md`를 편집합니다:
 
 1. 구현 체크리스트의 모든 `- [ ]` 항목을 `- [x]`로 변경
 2. QA 체크리스트가 있으면 완료된 항목 `- [x]`로 변경 (미완료 항목은 그대로 유지)
@@ -104,18 +104,18 @@ git commit -m "docs: feature 완료 후 문서 업데이트"
 
 ---
 
-### 4단계 — issue-current.md → issue-history 이동
+### 4단계 — spec-current.md → spec-history 이동
 
 1. `date +%Y-%m-%d` 로 오늘 날짜 확인
-2. issue-current.md 제목(H1)에서 기능명 추출 → kebab-case로 변환
+2. spec-current.md 제목(H1)에서 기능명 추출 → kebab-case로 변환
    - 예: "탭 타이틀 영역 통일 (Page Header Unification)" → `unify-page-header`
    - 영문이 있으면 영문 우선, 한글만 있으면 의미 기반 영문 약어 사용
-3. `docs/issue-history/` 디렉터리가 없으면 생성:
+3. `docs/spec-history/` 디렉터리가 없으면 생성:
    ```bash
-   mkdir -p docs/issue-history
+   mkdir -p docs/spec-history
    ```
-4. `git mv docs/issue-current.md docs/issue-history/YYYY-MM-DD-기능명.md` 실행
-5. `docs/issue-current.md` 를 빈 플레이스홀더로 재생성:
+4. `git mv docs/spec-current.md docs/spec-history/YYYY-MM-DD-기능명.md` 실행
+5. `docs/spec-current.md` 를 빈 플레이스홀더로 재생성:
 
    ```markdown
    # 현재 작업 사양
@@ -125,8 +125,8 @@ git commit -m "docs: feature 완료 후 문서 업데이트"
 
 6. 커밋:
    ```bash
-   git add docs/issue-history/ docs/issue-current.md
-   git commit -m "docs: issue-current → issue-history/YYYY-MM-DD-기능명.md 이동"
+   git add docs/spec-history/ docs/spec-current.md
+   git commit -m "docs: spec-current → spec-history/YYYY-MM-DD-기능명.md 이동"
    ```
 
 ---
@@ -145,7 +145,7 @@ options:
 
 #### 5-A: 환경 감지
 
-먼저 현재 위치가 메인 repo인지 worktree인지 판별하고, worktree이면 issue-start에서 저장한 시작 브랜치를 읽어옵니다.
+먼저 현재 위치가 메인 repo인지 worktree인지 판별하고, worktree이면 spec-start에서 저장한 시작 브랜치를 읽어옵니다.
 
 ```bash
 BRANCH=$(git branch --show-current)
@@ -163,7 +163,7 @@ fi
 
 - `IS_WORKTREE=0` → 메인 repo. **5-B (메인 repo 흐름)** 으로 진행 (기존 동작 그대로).
 - `IS_WORKTREE=1` 그리고 `ORIGIN_BRANCH` 있음 → **5-C (worktree 흐름)** 으로 진행.
-- `IS_WORKTREE=1` 그리고 `ORIGIN_BRANCH` 비어 있음 → issue-start 이전에 시작된 진행 중 작업으로 간주. **5-B (기존 흐름)** 로 fallback (기존과 동일하게 동작).
+- `IS_WORKTREE=1` 그리고 `ORIGIN_BRANCH` 비어 있음 → spec-start 이전에 시작된 진행 중 작업으로 간주. **5-B (기존 흐름)** 로 fallback (기존과 동일하게 동작).
 
 ---
 
@@ -286,10 +286,10 @@ feature 브랜치를 유지합니다.
 ## 주의 사항
 
 - docs 파일 수정은 "추가할 내용이 있을 때만" 합니다. 없으면 수정 없이 넘어갑니다.
-- issue-history 이동 시 `git mv`를 사용해 git 히스토리를 보존합니다.
+- spec-history 이동 시 `git mv`를 사용해 git 히스토리를 보존합니다.
 - 커밋은 수정이 있는 단계에서만 실행합니다 (빈 커밋 금지).
 - decisions.md에 기록할 결정이 없으면 파일을 수정하지 않습니다.
 - 메인 repo에서 종료한 경우 최종 위치는 `develop` 브랜치입니다.
-- worktree에서 종료한 경우 최종 위치는 issue-start 시점의 **시작 브랜치**(예: `worktree-session-1`)이며, worktree 디렉토리는 유지됩니다.
+- worktree에서 종료한 경우 최종 위치는 spec-start 시점의 **시작 브랜치**(예: `worktree-session-1`)이며, worktree 디렉토리는 유지됩니다.
 - worktree의 시작 브랜치는 종료 직전에 **최신 `develop`과 fast-forward 동기화**됩니다 (모든 분기 — A 성공/실패, B 모두). 시작 브랜치에 develop과 분기된 커밋이 있어 FF가 불가능한 경우에만 동기화를 건너뛰고 경고를 출력합니다.
 - worktree 모드는 `<git-dir>/spec-start-origin-branch` 파일의 존재 여부로 판별합니다. 파일이 없으면 메인 repo 흐름(5-B)으로 fallback하므로, 이전 버전에서 시작된 진행 중 작업도 깨지지 않습니다.

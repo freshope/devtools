@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: App Store Connect / Play Store Console 의 "이번 버전의 새로운 기능" 입력란에 그대로 붙여 넣을 수 있는 출시 노트를 작성한다. 이전 빌드 태그(`{모바일}-v{versionName}_{versionCode}`, 구버전은 prefix 없는 `v{...}_{...}`) 이후의 git 로그와 `docs/issue-history/` 를 근거 자료로 사용한다. "출시 노트 작성", "릴리즈 노트", "스토어 등록 문구", "What's New 문구", "Play/Apple 등록용 문구", "지난 버전 노트", "v1.0.x 노트 정리", "소급 출시 노트" 요청 시 사용.
+description: App Store Connect / Play Store Console 의 "이번 버전의 새로운 기능" 입력란에 그대로 붙여 넣을 수 있는 출시 노트를 작성한다. 이전 빌드 태그(`{모바일}-v{versionName}_{versionCode}`, 구버전은 prefix 없는 `v{...}_{...}`) 이후의 git 로그와 `docs/spec-history/` 를 근거 자료로 사용한다. "출시 노트 작성", "릴리즈 노트", "스토어 등록 문구", "What's New 문구", "Play/Apple 등록용 문구", "지난 버전 노트", "v1.0.x 노트 정리", "소급 출시 노트" 요청 시 사용.
 ---
 
 # release-notes
@@ -15,7 +15,7 @@ description: App Store Connect / Play Store Console 의 "이번 버전의 새로
 2. **버전 표기** — Git 태그는 `{모바일}-v{versionName}_{versionCode}` (예: `fe-v1.2.4_41`. 구버전은 prefix 없는 `v{...}_{...}` 또는 `v{...}+{...}` 허용 — 2단계 정규식이 둘 다 매칭). `versionName` 은 SemVer, `versionCode` 는 단조 증가 정수. 백엔드/타 모바일 프로젝트 태그(`be-v{X.Y.Z}`, `{다른모바일}-v...`)는 본 스킬과 무관 — 2단계 정규식 `^({모바일}-)?v...[_+]...$` 가 자연히 제외한다.
 3. **버전 파일 3곳 동기화 (모바일)** — `{모바일}/package.json`, `{모바일}/android/app/build.gradle`, `{모바일}/ios/App/App.xcodeproj/project.pbxproj`. 백엔드 `pyproject.toml` 은 독립 버전(SemVer, `make bump-{patch|minor|major} <백엔드>`)으로 **동기화 대상이 아니다**.
 4. **Git Flow** — `develop` → `release/{모바일}-v{name}_{code}` 브랜치(= 대표 태그명, `release` 스킬이 생성)를 컷해서 bump/태깅한다.
-5. **docs 구조** — `docs/issue-history/` (완료된 spec), `docs/decisions.md`, `docs/release-notes/` (본 스킬의 산출물 — 최신 버전 폴더 1개만 최상위에 두고, 과거 버전은 `docs/release-notes/old/` 아래에 보관).
+5. **docs 구조** — `docs/spec-history/` (완료된 spec), `docs/decisions.md`, `docs/release-notes/` (본 스킬의 산출물 — 최신 버전 폴더 1개만 최상위에 두고, 과거 버전은 `docs/release-notes/old/` 아래에 보관).
 6. **디폴트 로케일** — `ko` (한국어). 별도 명시 없을 때 본문 언어는 한국어, 파일명은 `*-ko.md`.
 
 위 가정을 만족하지 않는 프로젝트(다른 빌드 시스템, 단일 패키지, RN/Flutter, trunk-based 등)에서는 본 스킬을 직접 사용하지 말고, 프로젝트별로 fork 해서 가정을 갱신할 것.
@@ -103,7 +103,7 @@ bump 전(현재 파일 버전 == 직전 태그 버전) 호출하면 비교 기�
    ## Git 로그 ({이전 태그}..{상한}, --no-merges)
    | 해시 | 날짜 | 메시지 |
 
-   ## 동기간 issue-history 항목
+   ## 동기간 spec-history 항목
    - 파일명 — 한 줄 요약
 
    ## 분류표
@@ -200,7 +200,7 @@ git diff --stat ${PREV}..${UPPER} -- {PROJECTS 의 모든 디렉토리 — 예: 
 > **스코프 주의**: `supabase/` 를 반드시 포함한다 (마이그레이션이 리포 루트에 있어 프로젝트 디렉토리만으로는 항상 누락된다). 6.5 단계 배포 영향 분석이 이 출력에 의존한다.
 
 추가로:
-- `docs/issue-history/` 에서 `${PREV}` 태그 날짜 이후 ~ `${UPPER}` 의 커밋 날짜 사이에 작성된 파일 목록
+- `docs/spec-history/` 에서 `${PREV}` 태그 날짜 이후 ~ `${UPPER}` 의 커밋 날짜 사이에 작성된 파일 목록
 - 각 spec 파일의 첫 문단(요약)만 발췌
 - 신규 마이그레이션 파일 (6.5 단계용):
   ```sh
@@ -223,7 +223,7 @@ git diff --stat ${PREV}..${UPPER} -- {PROJECTS 의 모든 디렉토리 — 예: 
 - `refactor:`, `chore:`, `test:`, `docs:`, `ci:`, `build:` prefix → **INTERNAL**
 - `feat({프로젝트}):` (예: `feat(fe):`, `feat(be):`, `feat(admin-be):`) → 사용자 동선 영향 시 **NEW/IMPROVE**, 인프라성이면 **INTERNAL**
 - `fix({프로젝트}):` → 사용자 가시 증상이면 **FIX**, 빌드/타입 오류면 **INTERNAL**
-- 프로젝트의 **주요 화면/플로우 이름** (예: 로그인, 메인, 결제, 설정, 알림 등 — 이전 출시 노트나 `docs/issue-history/` 의 화면명에서 자동 수집)이 커밋 메시지에 언급되면 거의 항상 **NEW/IMPROVE/FIX**
+- 프로젝트의 **주요 화면/플로우 이름** (예: 로그인, 메인, 결제, 설정, 알림 등 — 이전 출시 노트나 `docs/spec-history/` 의 화면명에서 자동 수집)이 커밋 메시지에 언급되면 거의 항상 **NEW/IMPROVE/FIX**
 
 백엔드(fastapi 프로젝트 — 예: `be/`) 변경의 사용자 가시성 판단 — **핵심 질문 하나**:
 

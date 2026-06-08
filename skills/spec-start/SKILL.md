@@ -1,15 +1,15 @@
 ---
-name: issue-start
-description: 전달받은 프롬프트(또는 대화 컨텍스트의 플랜·사용자 요청)를 바탕으로 docs/issue-current.md 에 작업 사양서를 작성하고, feature 브랜치를 생성해 작업을 시작한다. "스펙 시작", "작업 시작", "issue-start", "feature 작업 시작" 요청 시 사용.
+name: spec-start
+description: 전달받은 프롬프트(또는 대화 컨텍스트의 플랜·사용자 요청)를 바탕으로 docs/spec-current.md 에 작업 사양서를 작성하고, feature 브랜치를 생성해 작업을 시작한다. "스펙 시작", "작업 시작", "spec-start", "feature 작업 시작" 요청 시 사용.
 ---
 
-# issue-start
+# spec-start
 
-슬래시 커맨드로 전달받은 프롬프트(또는 대화 컨텍스트의 플랜·사용자 요청)를 바탕으로 docs/issue-current.md에 작업 사양서를 작성하고, feature 브랜치를 생성해 작업을 시작합니다.
+슬래시 커맨드로 전달받은 프롬프트(또는 대화 컨텍스트의 플랜·사용자 요청)를 바탕으로 docs/spec-current.md에 작업 사양서를 작성하고, feature 브랜치를 생성해 작업을 시작합니다.
 
 **사용법:**
-- `/issue-start`            → 대화 컨텍스트 기반으로 feature 브랜치 작업 시작
-- `/issue-start <프롬프트>` → 프롬프트를 작업 요청으로 사용
+- `/spec-start`            → 대화 컨텍스트 기반으로 feature 브랜치 작업 시작
+- `/spec-start <프롬프트>` → 프롬프트를 작업 요청으로 사용
 
 `<프롬프트>`는 자유 텍스트이며, 대화 컨텍스트보다 **우선순위가 높은** 작업 요청으로 간주합니다.
 
@@ -23,7 +23,7 @@ description: 전달받은 프롬프트(또는 대화 컨텍스트의 플랜·사
 - `ExitPlanMode`가 **사용 불가** (플랜 모드 아님) → 즉시 중단:
 
 ```
-⚠️ issue-start는 플랜 모드에서만 실행할 수 있습니다.
+⚠️ spec-start는 플랜 모드에서만 실행할 수 있습니다.
 
 Shift+Tab을 눌러 플랜 모드로 전환한 뒤 다시 실행하세요.
 ```
@@ -41,7 +41,7 @@ Shift+Tab을 눌러 플랜 모드로 전환한 뒤 다시 실행하세요.
 
 다음을 동시에 실행합니다:
 
-1. `docs/issue-current.md` 읽기
+1. `docs/spec-current.md` 읽기
 2. `git branch --show-current` — 현재 브랜치 확인
 3. `git status --porcelain` — 작업 트리 변경사항 확인
 
@@ -49,11 +49,11 @@ Shift+Tab을 눌러 플랜 모드로 전환한 뒤 다시 실행하세요.
 
 ```
 ⚠️ 커밋되지 않은 변경사항이 있습니다.
-issue-start는 깨끗한 작업 트리에서 실행해야 합니다.
+spec-start는 깨끗한 작업 트리에서 실행해야 합니다.
 먼저 변경을 커밋하거나 stash한 뒤 다시 실행하세요.
 ```
 
-**issue-current.md 상태 판별:**
+**spec-current.md 상태 판별:**
 
 아래 두 조건 중 하나이면 **"비어있음/플레이스홀더"** 로 간주하고 2단계로 진행합니다:
 - 파일이 존재하지 않음
@@ -67,11 +67,11 @@ issue-start는 깨끗한 작업 트리에서 실행해야 합니다.
 **그 외(실제 작업 내용이 있으면) → 경고 후 중단:**
 
 ```
-⚠️ docs/issue-current.md에 진행 중인 작업이 있습니다.
+⚠️ docs/spec-current.md에 진행 중인 작업이 있습니다.
 
 현재 내용: <첫 H1 제목>
 
-먼저 현재 작업을 완료하거나 `/issue-finish`로 마무리한 뒤 다시 실행하세요.
+먼저 현재 작업을 완료하거나 `/spec-finish`로 마무리한 뒤 다시 실행하세요.
 ```
 
 출력 후 즉시 종료합니다. 이하 단계를 실행하지 않습니다.
@@ -84,7 +84,7 @@ issue-start는 깨끗한 작업 트리에서 실행해야 합니다.
 1. 0.5단계에서 추출한 `<프롬프트>` (있을 때) — 작업의 핵심 요청. 사양서 제목·배경·목표·구현 항목의 1차 출처.
 2. 대화 컨텍스트(이전에 논의된 설계·플랜) — 1번이 없을 때의 1차 출처. 1번이 있으면 보조 자료(추가 설계 디테일·제약·결정 이유)로 활용.
 
-위 입력을 종합해 `docs/issue-current.md`에 작성할 사양서 초안을 내부적으로 작성합니다.
+위 입력을 종합해 `docs/spec-current.md`에 작성할 사양서 초안을 내부적으로 작성합니다.
 
 **사양서 형식:**
 
@@ -158,11 +158,11 @@ question: |
   계속 진행하시겠습니까?
 options:
   - label: "계속 진행", description: "필요성 우려에도 불구하고 이 작업을 진행합니다"
-  - label: "작업 취소", description: "issue-start를 취소합니다"
+  - label: "작업 취소", description: "spec-start를 취소합니다"
 ```
 
   - "계속 진행" 선택 시 → 3단계로 이동
-  - "작업 취소" 선택 시 → "issue-start를 취소했습니다." 출력 후 종료
+  - "작업 취소" 선택 시 → "spec-start를 취소했습니다." 출력 후 종료
 
 ---
 
@@ -177,12 +177,12 @@ header: "브랜치명"
 question: "생성할 feature 브랜치명을 확인하세요. 변경하려면 Other로 입력하세요."
 options:
   - label: "feature/<kebab-case-기능명> (권장)", description: "이 이름으로 진행합니다"
-  - label: "중단", description: "issue-start를 취소합니다"
+  - label: "중단", description: "spec-start를 취소합니다"
 ```
 
 - 제안 브랜치명: `feature/<kebab-case-기능명>` (spec 제목에서 추출, 영문 우선)
 - Other 선택 시: 입력받은 이름을 브랜치명으로 사용
-- "중단" 선택 시: "issue-start를 취소했습니다." 출력 후 종료
+- "중단" 선택 시: "spec-start를 취소했습니다." 출력 후 종료
 
 **3-B: 사양서 승인 및 accept edits 모드 활성화**
 
@@ -234,9 +234,9 @@ git checkout -b <브랜치명> main 2>/dev/null || git checkout -b <브랜치명
 
 ---
 
-### 5단계 — issue-current.md 저장
+### 5단계 — spec-current.md 저장
 
-2단계에서 작성한 사양서를 `docs/issue-current.md`에 저장합니다.
+2단계에서 작성한 사양서를 `docs/spec-current.md`에 저장합니다.
 커밋은 하지 않습니다 — 작업 진행 중 사양서가 변경될 수 있으므로 첫 구현 커밋과 함께 처리합니다.
 
 ---
@@ -248,19 +248,19 @@ git checkout -b <브랜치명> main 2>/dev/null || git checkout -b <브랜치명
 ```
 ✅ <브랜치명> 브랜치에서 작업을 시작합니다.
 
-docs/issue-current.md의 구현 체크리스트를 순서대로 진행하세요.
-완료 후 `/issue-finish`로 마무리합니다.
+docs/spec-current.md의 구현 체크리스트를 순서대로 진행하세요.
+완료 후 `/spec-finish`로 마무리합니다.
 ```
 
-이후 `docs/issue-current.md`를 다시 읽고 구현 체크리스트의 **첫 번째 미완료 항목**을 바로 시작합니다.
+이후 `docs/spec-current.md`를 다시 읽고 구현 체크리스트의 **첫 번째 미완료 항목**을 바로 시작합니다.
 
 ---
 
 ## 주의 사항
 
-- issue-current.md에 기존 작업이 있으면 **반드시 중단**합니다. 덮어쓰지 않습니다.
+- spec-current.md에 기존 작업이 있으면 **반드시 중단**합니다. 덮어쓰지 않습니다.
 - 브랜치 생성 전에 반드시 사용자 확인을 받습니다 (3단계 AskUserQuestion).
 - 사양서 내용이 불분명하면 추측해서 채우지 말고 "TODO: 사용자 확인 필요" 로 표시합니다.
-- 커밋은 하지 않습니다. issue-current.md는 저장만 하고, 첫 구현 커밋 시 함께 포함합니다.
+- 커밋은 하지 않습니다. spec-current.md는 저장만 하고, 첫 구현 커밋 시 함께 포함합니다.
 - 브랜치 생성은 `git checkout -b <브랜치명> develop` 형식을 사용합니다 (`develop` 자체를 체크아웃하지 않으므로 다른 worktree와 충돌하지 않음).
 - worktree 환경에서는 4-A에서 시작 브랜치를 `<git-dir>/spec-start-origin-branch`에 저장하고, 시작 브랜치를 최신 `develop`으로 fast-forward 동기화합니다. 메인 repo에서는 저장도 동기화도 하지 않으므로 기존 동작에 영향이 없습니다.
