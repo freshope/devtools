@@ -7,6 +7,8 @@ SHELL := /bin/zsh
 #   <p>_FRAMEWORK       nextjs | fastapi                    (필수)
 #   <p>_PORT            dev 서버 포트                        (필수)
 #   <p>_MOBILE          1 → Capacitor 모바일 앱 (nextjs 전용)
+#   <p>_OTA             1 → OTA(web 번들 무선 배포) 사용 (모바일 전용)
+#                          네이티브(ios/android/capacitor.config) 변경 시에만 빌드 번호 증가
 #   <p>_ARCHIVE_PREFIX  아카이브 파일명 prefix (기본: 프로젝트명)
 #   <p>_IOS_XCODEPROJ   기본 App.xcodeproj
 #   <p>_IOS_SCHEME      기본 App
@@ -35,6 +37,7 @@ endif
 $(foreach p,$(PROJECTS),\
   $(if $(filter $(p),$(RESERVED_NAMES)),$(error 프로젝트명 "$(p)" 은 타겟명과 충돌 — 다른 이름 사용))\
   $(if $(filter $(SUPPORTED_FRAMEWORKS),$($(p)_FRAMEWORK)),,$(error $(p)_FRAMEWORK 가 없거나 미지원: "$($(p)_FRAMEWORK)" (지원: $(SUPPORTED_FRAMEWORKS))))\
+  $(if $(filter 1,$($(p)_OTA)),$(if $(filter 1,$($(p)_MOBILE)),,$(error $(p)_OTA 는 모바일 전용 — $(p)_MOBILE := 1 필요)))\
   $(if $($(p)_PORT),,$(error $(p)_PORT 가 설정되지 않음)))
 
 # fastapi 기본값
@@ -42,6 +45,7 @@ $(foreach p,$(PROJECTS),$(if $(filter fastapi,$($(p)_FRAMEWORK)),\
   $(eval $(p)_APP ?= main:app)$(eval $(p)_UVICORN_OPTS ?= --reload)))
 
 MOBILE_PROJECTS  := $(strip $(foreach p,$(PROJECTS),$(if $(filter 1,$($(p)_MOBILE)),$(p))))
+OTA_PROJECTS     := $(strip $(foreach p,$(MOBILE_PROJECTS),$(if $(filter 1,$($(p)_OTA)),$(p))))
 BACKEND_PROJECTS := $(strip $(foreach p,$(PROJECTS),$(if $(filter fastapi,$($(p)_FRAMEWORK)),$(p))))
 # 기타: 모바일도 백엔드도 아닌 프로젝트 (비모바일 nextjs 등) — package.json 독립 버전
 OTHER_PROJECTS   := $(strip $(filter-out $(MOBILE_PROJECTS) $(BACKEND_PROJECTS),$(PROJECTS)))
@@ -260,6 +264,10 @@ _archive-android:
 # 빌드 번호는 iOS/Android 앱 스토어 업로드 식별자이므로 앱 재빌드가 동반될 때만 증가.
 # bump-{patch|minor|major} 는 마케팅 버전만 갱신, build 는 유지.
 # 앱 재빌드/업로드 시점에 bump-build 로 build 만 +1.
+# OTA(<p>_OTA := 1) 사용 모바일: 네이티브(ios/android/capacitor.config) 변경 시에만 bump-build —
+#   web-only 변경은 OTA 번들로 배포(빌드 유지·스토어 재심사 불필요). release-scope 가 판정해 표시.
+#   (네이티브 버전 파일의 마케팅 버전은 "다음 네이티브 제출에 나갈 버전" 의도값 — 현재 스토어 바이너리와
+#    다를 수 있다. OTA-only 는 그 마케팅 버전의 JS 를 번들로 먼저 전달하는 것.)
 # 릴리즈 흐름:
 #   0) make release-scope                        (main 대비 변경 범위 → 프로젝트별 태그 결정)
 #   1) make bump-{patch|minor|major} [프로젝트]  (코드 릴리즈, 마케팅/백엔드 버전 갱신)
@@ -328,8 +336,8 @@ version-sync: _require-mobile
 # 기본 모바일 프로젝트($(MOBILE_DEFAULT)) 변경으로 집계.
 
 # 프로젝트 메타 테이블 — Make 확장 시점에 _IOS_* 오버라이드 해석.
-#   <p>:<kind M=모바일|B=백엔드|O=기타>:<pbxproj 경로>:<gradle 경로>  (pbxproj/gradle 은 M 만 사용)
-SCOPE_META := $(foreach p,$(PROJECTS),$(p):$(if $(filter 1,$($(p)_MOBILE)),M,$(if $(filter fastapi,$($(p)_FRAMEWORK)),B,O)):$(or $($(p)_IOS_PROJ_DIR),$(p)/ios/App)/$(or $($(p)_IOS_XCODEPROJ),App.xcodeproj)/project.pbxproj:$(p)/android/app/build.gradle)
+#   <p>:<kind M=모바일|B=백엔드|O=기타>:<pbxproj 경로>:<gradle 경로>:<ota 1|0>  (pbxproj/gradle/ota 는 M 만 사용)
+SCOPE_META := $(foreach p,$(PROJECTS),$(p):$(if $(filter 1,$($(p)_MOBILE)),M,$(if $(filter fastapi,$($(p)_FRAMEWORK)),B,O)):$(or $($(p)_IOS_PROJ_DIR),$(p)/ios/App)/$(or $($(p)_IOS_XCODEPROJ),App.xcodeproj)/project.pbxproj:$(p)/android/app/build.gradle:$(if $(filter 1,$($(p)_OTA)),1,0))
 
 release-scope:
 	@git fetch -q origin main 2>/dev/null || true; \
@@ -361,7 +369,7 @@ release-scope:
 	  if [ "$$ANY_HIT" = "1" ]; then \
 	    printf "변경된 프로젝트별 태그 후보 (bump-patch 기준 — minor/major 는 직접 판단):\n"; \
 	    for e in $(SCOPE_META); do \
-	      IFS=: read -r p KIND PBX GRADLE <<< "$$e"; \
+	      IFS=: read -r p KIND PBX GRADLE OTA <<< "$$e"; \
 	      case "$$HIT_LIST" in *" $$p "*) ;; *) continue;; esac; \
 	      if [ "$$KIND" = "M" ]; then \
 	        PV=$$(node -p "require('./$$p/package.json').version"); \
@@ -369,7 +377,17 @@ release-scope:
 	        ANC=$$(awk '/versionCode/ {print $$2}' "$$GRADLE"); \
 	        BUILD=$$IBV; if [ "$$ANC" -gt "$$BUILD" ]; then BUILD=$$ANC; fi; \
 	        IFS=. read -r MA MI PA <<< "$$PV"; \
-	        printf "  → %s-v%s_%s   (현재 %s build %s)\n" "$$p" "$$MA.$$MI.$$((PA+1))" "$$((BUILD+1))" "$$PV" "$$BUILD"; \
+	        NEW_MV="$$MA.$$MI.$$((PA+1))"; \
+	        if [ "$$OTA" = "1" ]; then \
+	          NAT=$$(printf "%s" "$$CHANGED" | grep -cE "^$$p/(ios|android)/|^$$p/capacitor\.config\."); \
+	          if [ "$$NAT" -gt 0 ]; then \
+	            printf "  → %s-v%s_%s   (네이티브 변경 %s files → 빌드 +1, 📱 앱 재심사 필요)\n" "$$p" "$$NEW_MV" "$$((BUILD+1))" "$$NAT"; \
+	          else \
+	            printf "  → %s-v%s_%s   (web-only → OTA 배포, 빌드 유지, ✅ 재심사 불필요)\n" "$$p" "$$NEW_MV" "$$BUILD"; \
+	          fi; \
+	        else \
+	          printf "  → %s-v%s_%s   (현재 %s build %s)\n" "$$p" "$$NEW_MV" "$$((BUILD+1))" "$$PV" "$$BUILD"; \
+	        fi; \
 	      else \
 	        if [ "$$KIND" = "B" ]; then \
 	          PV=$$(grep -m1 '^version = ' "$$p/pyproject.toml" | sed -E 's/version = "([^"]+)"/\1/'); \
@@ -453,9 +471,9 @@ _apply:
 help:
 	@printf "사용법: make <target> [프로젝트]\n\n"
 	@printf "프로젝트\n"
-	@for e in $(foreach p,$(PROJECTS),$(p):$($(p)_FRAMEWORK):$($(p)_PORT):$(if $(filter 1,$($(p)_MOBILE)),mobile,-)); do \
-	  IFS=: read -r n f port m <<< "$$e"; \
-	  extra=""; [ "$$m" = "mobile" ] && extra="(mobile)"; \
+	@for e in $(foreach p,$(PROJECTS),$(p):$($(p)_FRAMEWORK):$($(p)_PORT):$(if $(filter 1,$($(p)_MOBILE)),mobile,-):$(if $(filter 1,$($(p)_OTA)),ota,-)); do \
+	  IFS=: read -r n f port m o <<< "$$e"; \
+	  extra=""; if [ "$$m" = "mobile" ]; then extra="(mobile"; [ "$$o" = "ota" ] && extra="$$extra, ota"; extra="$$extra)"; fi; \
 	  printf "  %-12s %-8s port %-6s %s\n" "$$n" "$$f" "$$port" "$$extra"; \
 	done
 	@printf "\n개발 서버\n"
@@ -478,6 +496,7 @@ help:
 	@printf "  bump-minor [프로젝트]  X.Y.Z → X.(Y+1).0            (기능 추가, 모바일 build 유지)\n"
 	@printf "  bump-major [프로젝트]  X.Y.Z → (X+1).0.0            (breaking, 모바일 build 유지)\n"
 	@printf "  bump-build             마케팅 동일, build 만 +1     (모바일 전용, 앱 업로드 시점에)\n"
+	@printf "                         (OTA 프로젝트: 네이티브 변경 시에만 — release-scope 가 재심사 필요 유무 표시)\n"
 	@printf "  version-sync           package.json 마케팅 + 최대 build 로 모바일 파일 동기화\n"
 	@printf "  version-check          모바일 마케팅/빌드 버전 일치 검증 (백엔드 독립 — 제외)\n\n"
 	@printf "기타\n"

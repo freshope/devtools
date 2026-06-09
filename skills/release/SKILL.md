@@ -13,9 +13,10 @@ description: devtools Makefile.common 을 쓰는 모노레포(invest-note, today
 
 1. **공용 Makefile** — 루트 Makefile 에서 `PROJECTS` 와 프로젝트별 변수(`<p>_FRAMEWORK`, `<p>_MOBILE` 등)를 선언하고 `~/workspace/devtools/Makefile.common` 을 include. `release-scope`, `bump-{patch|minor|major|build}`, `version-check` 타깃 사용 가능. `bump-{patch|minor|major}` 는 임의 프로젝트명을 마지막 인자로 받고(생략 시 모바일 기본 대상), `bump-build` 는 모바일 전용. 모바일 빌드/아카이브 타깃도 프로젝트명을 인자로 받음.
 2. **Git Flow** — `develop`(통합) / `main`(운영) / `release/*`. release finish 는 `-n` 으로 자동 태깅을 끄고, 변경된 프로젝트별 태그를 main 머지 커밋에 수동 주입한다 (6단계).
-3. **태그 규칙** — 변경된 각 프로젝트마다 태그 1개. `{프로젝트}-v{X.Y.Z}` (모바일은 `{프로젝트}-v{X.Y.Z}_{build}`). 예: `fe-v1.2.4_41` / `be-v0.5.1` / `admin-be-v2.0.1`. 모든 태그 SemVer. **대표 태그**(= 릴리즈 브랜치명) = 모바일 > 백엔드 > 기타(비모바일 nextjs) 순으로 변경된 첫 프로젝트의 태그.
+3. **태그 규칙** — 변경된 각 프로젝트마다 태그 1개. `{프로젝트}-v{X.Y.Z}` (모바일은 `{프로젝트}-v{X.Y.Z}_{build}`). 예: `fe-v1.2.4_41` / `be-v0.5.1` / `admin-be-v2.0.1`. 모든 태그 SemVer. **대표 태그**(= 릴리즈 브랜치명) = 모바일 > 백엔드 > 기타(비모바일 nextjs) 순으로 변경된 첫 프로젝트의 태그. (OTA web-only 릴리즈는 빌드 번호가 직전과 동일 — 예: `fe-v1.2.4_40` 다음에 `fe-v1.2.5_40`. 마케팅 버전이 달라 태그는 고유하다.)
 4. **버전 체계** — 모바일 프로젝트 3곳(package.json, Android gradle, iOS pbxproj) 동기화. 백엔드 `pyproject.toml` 은 독립 SemVer (`make bump-{patch|minor|major} <백엔드>` 로 갱신, 빌드 번호 없음).
 5. **배포 트리거** — main push 시 Coolify 가 백엔드 프로젝트(예: `be/`) 변경을 감지해 자동 배포한다 (Watch Paths). 모바일 앱은 스토어 제출로만 배포.
+6. **OTA (선택)** — 모바일 프로젝트에 `<p>_OTA := 1` 이면 OTA(web 번들 무선 배포) 사용. 이 경우 **네이티브(ios/android/capacitor.config) 변경 시에만** 빌드 번호를 올리고 스토어 재심사가 필요하다. web-only 변경은 OTA 번들로 배포 — 빌드 번호 유지, 스토어 재심사 불필요. `release-scope` 가 변경 내용을 보고 네이티브/web-only 를 판정해 태그 후보에 표시한다. (네이티브 버전 파일의 마케팅 버전 = "다음 네이티브 제출에 나갈 버전" 의도값이며, 현재 스토어 바이너리와 다를 수 있다. OTA-only 는 그 마케팅 버전의 JS 를 번들로 먼저 전달하는 것 — 이 프레이밍을 사용자에게 안내한다.)
 
 ## 철칙
 
@@ -56,7 +57,11 @@ make release-scope
 - bump 종류(patch/minor/major)를 사용자에게 1회 질문 — 이미 명시했으면 생략. `release-scope` 출력 후보는 patch 기준. (여러 프로젝트가 섞이면 보통 한 종류로 통일하되, 사용자가 프로젝트별로 다르게 지정하면 따른다.)
 - 변경된 **각 프로젝트**의 태그를 확정한다:
   - 모바일: `{프로젝트}-v{bump 후 버전}_{빌드+1}` (예: `fe-v1.2.4_41`)
+  - 모바일(OTA) — `release-scope` 판정을 그대로 따른다:
+    - 네이티브 변경(`📱 앱 재심사 필요`): `{프로젝트}-v{bump 후 버전}_{빌드+1}` (일반 모바일과 동일)
+    - web-only(`✅ 재심사 불필요`): `{프로젝트}-v{bump 후 버전}_{빌드 유지}` — 빌드 번호는 직전과 동일
   - 백엔드/기타: `{프로젝트}-v{bump 후 버전}` (예: `be-v0.5.1`)
+- OTA 프로젝트면 `release-scope` 의 재심사 필요 유무를 사용자에게 함께 보고한다 (7단계 push 안내에서 다시 명시).
 - **대표 태그** = 릴리즈 브랜치명. 모바일 > 백엔드 > 기타(비모바일 nextjs) 순으로 변경된 첫 프로젝트의 태그.
 - 확정한 태그 목록 + 대표 태그를 사용자에게 보고하고 진행.
 
@@ -70,6 +75,8 @@ git flow release start {대표 태그}
 
 - 변경된 **각 프로젝트**에 bump (인자 생략 시 기본 모바일):
   - 모바일: `make bump-{type} <모바일> && make bump-build <모바일>` → `make version-check` 통과.
+  - 모바일(OTA) + web-only: `make bump-{type} <모바일>` **만** 실행 — `bump-build` 는 생략(빌드 번호 유지). 마케팅 3곳은 함께 올라가므로 `make version-check` 는 그대로 통과한다.
+  - 모바일(OTA) + 네이티브 변경: 일반 모바일과 동일 (`bump-{type}` + `bump-build`).
   - 백엔드/기타: `make bump-{type} <프로젝트>`.
 - 각 결과 버전이 2단계에서 확정한 태그와 일치하는지 확인.
 - 커밋: `chore: bump version {대표 태그}`
@@ -112,12 +119,18 @@ git tag -a -m "{프로젝트}-v{...}" {프로젝트}-v{...} main
 
 - 백엔드 변경이 없으면(모바일-only) main push 경고 대신 `(백엔드 변경 없음 — BE 재배포 안 됨)` 을 표기.
 - DB 마이그레이션이 release-notes 의 배포 체크리스트에 잡혔으면, **main push 전에 `supabase db push --linked` 선행**을 함께 안내.
+- **OTA 모바일** 의 스토어/번들 배포 안내는 release-scope 판정에 따라 갈린다:
+  - 네이티브 변경(`📱 재심사 필요`): 일반 모바일과 동일 — `make build/archive` 후 스토어 제출 안내.
+  - web-only(`✅ 재심사 불필요`): `make archive`/스토어 제출을 **안내하지 않는다**. 대신 `✅ 앱 재심사 불필요 — OTA 번들 배포로 전달 (번들 배포 명령은 본 스킬 범위 밖 / 프로젝트별 OTA 도구로 수행)` 을 표기.
+  - 네이티브+OTA 혼합은 네이티브로 취급(스토어 제출 안내).
 
 ## 시나리오 요약
 
 | scope | 태그 (예) | bump | 노트 | main push 효과 |
 |-------|---------|------|------|---------------|
 | 모바일-only | `fe-v{X.Y.Z}_{N}` | bump-{type} `<모바일>` + bump-build `<모바일>` | release-notes | BE 재배포 없음 |
+| 모바일(OTA) web-only | `fe-v{X.Y.Z}_{N}` (N 유지) | bump-{type} `<모바일>` (bump-build 생략) | release-notes | BE 재배포 없음 · ✅ 스토어 재심사 불필요 (OTA 번들) |
+| 모바일(OTA) 네이티브 | `fe-v{X.Y.Z}_{N+1}` | bump-{type} + bump-build `<모바일>` | release-notes | BE 재배포 없음 · 📱 스토어 재심사 필요 |
 | 모바일+백엔드 | `fe-v{X.Y.Z}_{N}` + `be-v{X.Y.Z}` | bump-{type}+bump-build `<모바일>` & bump-{type} `<백엔드>` | release-notes | BE 자동 배포 (먼저 나감 — 하위호환 필수) |
 | 백엔드-only | `be-v{X.Y.Z}` (변경된 백엔드마다) | bump-{type} `<백엔드>` | CHANGELOG 만 | BE 자동 배포 |
 
