@@ -113,26 +113,31 @@ git tag -a -m "{프로젝트}-v{...}" {프로젝트}-v{...} main
   git push origin main          ⚠️ 백엔드 변경 포함 — push 즉시 Coolify 가 운영 BE 를 자동 배포합니다
   git push origin {태그1} {태그2} ...     # 변경된 프로젝트 태그 전부
 
-(모바일 포함 시) 이후 앱 빌드/제출 (대상 모바일 프로젝트명 명시 — 생략 시 기본 모바일):
+배포 작업 (필요 여부 — release-scope 판정대로):
+  - 번들 배포(OTA): 필요 / 불필요 / 해당 없음
+  - 스토어 제출: 필요 / 불필요
+
+(스토어 제출 필요 시) 앱 빌드/제출 (대상 모바일 프로젝트명 명시 — 생략 시 기본 모바일):
   make build <모바일> && make archive ios <모바일> / make archive android <모바일>
 ```
 
 - 백엔드 변경이 없으면(모바일-only) main push 경고 대신 `(백엔드 변경 없음 — BE 재배포 안 됨)` 을 표기.
-- DB 마이그레이션이 release-notes 의 배포 체크리스트에 잡혔으면, **main push 전에 `supabase db push --linked` 선행**을 함께 안내.
-- **OTA 모바일** 의 스토어/번들 배포 안내는 release-scope 판정에 따라 갈린다:
-  - 네이티브 변경(`📱 재심사 필요`): 일반 모바일과 동일 — `make build/archive` 후 스토어 제출 안내.
-  - web-only(`✅ 재심사 불필요`): `make archive`/스토어 제출을 **안내하지 않는다**. 대신 `✅ 앱 재심사 불필요 — OTA 번들 배포로 전달 (번들 배포 명령은 본 스킬 범위 밖 / 프로젝트별 OTA 도구로 수행)` 을 표기.
-  - 네이티브+OTA 혼합은 네이티브로 취급(스토어 제출 안내).
+- DB 마이그레이션이 release-notes 의 배포 체크리스트에 "필요" 로 잡혔으면, **main push 전에 마이그레이션 선행**을 함께 안내한다. 적용 명령은 그 판정을 그대로 따른다 (supabase 프로젝트면 `supabase db push --linked`, 아니면 프로젝트의 마이그레이션 명령). supabase 라고 단정하지 않는다. 체크리스트가 "불필요/해당 없음" 이면 마이그레이션 안내를 생략.
+- **번들 배포 / 스토어 제출 필요 여부**는 release-scope 판정에 따라 정해 위 "배포 작업" 에 채운다:
+  - OTA 모바일 · web-only(`✅ 재심사 불필요`): **번들 배포 필요 / 스토어 제출 불필요**. `make archive`/스토어 제출은 **안내하지 않고**, `✅ OTA 번들 배포로 전달 — 스토어 재심사 불필요 (번들 배포 명령은 본 스킬 범위 밖 / 프로젝트별 OTA 도구로 수행)` 을 표기.
+  - OTA 모바일 · 네이티브 변경(`📱 재심사 필요`): **번들 배포 불필요(네이티브 빌드에 포함) / 스토어 제출 필요**. 일반 모바일과 동일하게 `make build/archive` 후 스토어 제출 안내. (네이티브+OTA 혼합도 네이티브로 취급.)
+  - 비-OTA 모바일: **번들 배포 해당 없음 / 스토어 제출 필요**.
+  - 모바일 미포함(백엔드-only): **번들 배포·스토어 제출 모두 해당 없음** — 위 "배포 작업" 줄 생략 가능.
 
 ## 시나리오 요약
 
-| scope | 태그 (예) | bump | 노트 | main push 효과 |
-|-------|---------|------|------|---------------|
-| 모바일-only | `fe-v{X.Y.Z}_{N}` | bump-{type} `<모바일>` + bump-build `<모바일>` | release-notes | BE 재배포 없음 |
-| 모바일(OTA) web-only | `fe-v{X.Y.Z}_{N}` (N 유지) | bump-{type} `<모바일>` (bump-build 생략) | release-notes | BE 재배포 없음 · ✅ 스토어 재심사 불필요 (OTA 번들) |
-| 모바일(OTA) 네이티브 | `fe-v{X.Y.Z}_{N+1}` | bump-{type} + bump-build `<모바일>` | release-notes | BE 재배포 없음 · 📱 스토어 재심사 필요 |
-| 모바일+백엔드 | `fe-v{X.Y.Z}_{N}` + `be-v{X.Y.Z}` | bump-{type}+bump-build `<모바일>` & bump-{type} `<백엔드>` | release-notes | BE 자동 배포 (먼저 나감 — 하위호환 필수) |
-| 백엔드-only | `be-v{X.Y.Z}` (변경된 백엔드마다) | bump-{type} `<백엔드>` | CHANGELOG 만 | BE 자동 배포 |
+| scope | 태그 (예) | bump | 노트 | 번들 배포 | 스토어 제출 | main push 효과 |
+|-------|---------|------|------|---------|----------|---------------|
+| 모바일-only | `fe-v{X.Y.Z}_{N}` | bump-{type} `<모바일>` + bump-build `<모바일>` | release-notes | 해당 없음 | 필요 | BE 재배포 없음 |
+| 모바일(OTA) web-only | `fe-v{X.Y.Z}_{N}` (N 유지) | bump-{type} `<모바일>` (bump-build 생략) | release-notes | ✅ 필요 (OTA 번들) | 불필요 | BE 재배포 없음 · 스토어 재심사 불필요 |
+| 모바일(OTA) 네이티브 | `fe-v{X.Y.Z}_{N+1}` | bump-{type} + bump-build `<모바일>` | release-notes | 불필요 (빌드에 포함) | 📱 필요 | BE 재배포 없음 · 스토어 재심사 필요 |
+| 모바일+백엔드 | `fe-v{X.Y.Z}_{N}` + `be-v{X.Y.Z}` | bump-{type}+bump-build `<모바일>` & bump-{type} `<백엔드>` | release-notes | (모바일 판정대로) | (모바일 판정대로) | BE 자동 배포 (먼저 나감 — 하위호환 필수) |
+| 백엔드-only | `be-v{X.Y.Z}` (변경된 백엔드마다) | bump-{type} `<백엔드>` | CHANGELOG 만 | 해당 없음 | 해당 없음 | BE 자동 배포 |
 
 ## 한계
 

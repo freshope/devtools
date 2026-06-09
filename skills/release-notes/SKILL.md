@@ -115,7 +115,7 @@ bump 전(현재 파일 버전 == 직전 태그 버전) 호출하면 비교 기�
    - INTERNAL/식별자/버전 일치 등 체크리스트 결과
 
    ## 배포 체크리스트 (출시 노트 외 운영 작업 — 6.5 단계)
-   - DB 마이그레이션: 필요 / 불필요 (필요 시 신규 SQL 파일명 + "BE 배포 전 `supabase db push --linked` 선행")
+   - DB 마이그레이션: 필요 / 불필요 / 해당 없음 (필요 시 신규 파일명 + "BE 배포 전 적용 명령 선행" — supabase 면 `supabase db push --linked`, 아니면 프로젝트 마이그레이션 명령)
    - BE 배포: 필요 / 불필요 (사유)
    - MIN_SUPPORTED_VERSION: 현재값 `{값 또는 빈 값(OFF)}` — 변경 검토 필요 / 불필요 (사유)
    - 모바일 스토어 제출: 필요 / 불필요(BE-only)
@@ -195,17 +195,17 @@ git tag --sort=-creatordate | grep -E '^({모바일}-)?v[0-9]+\.[0-9]+\.[0-9]+[_
 PREV={이전 태그}
 UPPER={HEAD 또는 {모바일}-v{대상버전}_{대상코드}}
 git log --no-merges --pretty=format:'%h%x09%ad%x09%s' --date=short ${PREV}..${UPPER}
-git diff --stat ${PREV}..${UPPER} -- {PROJECTS 의 모든 디렉토리 — 예: fe/ be/} supabase/ docs/
+git diff --stat ${PREV}..${UPPER} -- {PROJECTS 의 모든 디렉토리 — 예: fe/ be/} {마이그레이션 디렉토리 — supabase 면 supabase/} docs/
 ```
 
-> **스코프 주의**: `supabase/` 를 반드시 포함한다 (마이그레이션이 리포 루트에 있어 프로젝트 디렉토리만으로는 항상 누락된다). 6.5 단계 배포 영향 분석이 이 출력에 의존한다.
+> **스코프 주의**: 마이그레이션 디렉토리를 반드시 포함한다 (supabase 처럼 리포 루트에 있으면 프로젝트 디렉토리만으로는 항상 누락된다). 6.5 단계 배포 영향 분석이 이 출력에 의존한다. supabase 를 안 쓰는 프로젝트면 그 프로젝트의 마이그레이션 디렉토리(또는 마이그레이션 없음)에 맞춘다.
 
 추가로:
 - `docs/spec-history/` 에서 `${PREV}` 태그 날짜 이후 ~ `${UPPER}` 의 커밋 날짜 사이에 작성된 파일 목록
 - 각 spec 파일의 첫 문단(요약)만 발췌
-- 신규 마이그레이션 파일 (6.5 단계용):
+- 신규 마이그레이션 파일 (6.5 단계용 — 마이그레이션 디렉토리는 6.5 (1) 에서 확인, supabase 면 `supabase/migrations/`):
   ```sh
-  git diff --name-status ${PREV}..${UPPER} -- supabase/migrations/
+  git diff --name-status ${PREV}..${UPPER} -- {마이그레이션 디렉토리}
   ```
 
 ### 4. 분류 — 사용자 가시 vs 내부
@@ -319,9 +319,14 @@ LC_ALL=en_US.UTF-8 wc -m docs/release-notes/v{ver}-b{code}-{날짜}/app-store-ko
 
 **(1) DB 마이그레이션 — 가장 위험한 선행 단계**
 
-`git diff --name-status ${PREV}..${UPPER} -- supabase/migrations/` 결과로 판정:
+먼저 이 프로젝트가 **마이그레이션을 어떻게 관리하는지** 확인한다 — supabase 라고 단정하지 않는다:
 
-- 신규(`A`)/수정(`M`) SQL 파일이 **있으면 → "마이그레이션 필요"**. 파일명을 나열하고, **BE 배포보다 먼저** 운영 DB 에 `supabase db push --linked` 로 적용해야 함을 강조한다 (신규 BE 코드가 새 스키마를 전제하므로, 순서가 뒤바뀌면 운영 500).
+- `supabase/migrations/` 가 있으면 → Supabase. 마이그레이션 디렉토리 = `supabase/migrations/`, 적용 명령 = `supabase db push --linked`.
+- 없으면 → 프로젝트의 마이그레이션 도구를 확인한다 (Makefile `migrate` 타깃, alembic, prisma 등). 그에 맞는 마이그레이션 디렉토리·적용 명령을 사용한다. 마이그레이션 도구가 없는 프로젝트면 이 단계는 "해당 없음" 으로 보고하고 건너뛴다.
+
+확인한 마이그레이션 디렉토리로 `git diff --name-status ${PREV}..${UPPER} -- {마이그레이션 디렉토리}` 를 돌려 판정:
+
+- 신규(`A`)/수정(`M`) 마이그레이션 파일이 **있으면 → "마이그레이션 필요"**. 파일명을 나열하고, **BE 배포보다 먼저** 운영 DB 에 적용해야 함을 강조한다 (supabase 면 `supabase db push --linked`, 아니면 위에서 확인한 적용 명령). 신규 BE 코드가 새 스키마를 전제하므로, 순서가 뒤바뀌면 운영 500.
 - 없으면 → "마이그레이션 불필요".
 
 **(2) BE 배포**
@@ -364,7 +369,7 @@ old/ 이동: (이동한 이전 버전 폴더 목록, 없으면 "없음")
 잠정 분류 항목: (있으면 리스트, 없으면 "없음")
 
 배포 체크리스트 (실행 순서대로):
-1. DB 마이그레이션: 필요(신규 SQL N개 → BE 배포 전 `supabase db push --linked`) / 불필요
+1. DB 마이그레이션: 필요(신규 N개 → BE 배포 전 적용 명령; supabase 면 `supabase db push --linked`) / 불필요 / 해당 없음
 2. BE 배포: 필요(사유) / 불필요
 3. MIN_SUPPORTED_VERSION: 현재 `{값 또는 OFF}` — 변경 검토 필요(사유) / 불필요
 4. 모바일 스토어 제출: 필요 / 불필요(BE-only 빌드)
