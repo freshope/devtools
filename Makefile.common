@@ -28,7 +28,8 @@ SUPPORTED_FRAMEWORKS := nextjs fastapi
 # 공개 타겟 목록 — 프로젝트명 충돌 검증과 .PHONY 의 단일 소스
 RESERVED_NAMES := dev build run archive ios android help \
                   version version-check version-sync release-scope \
-                  bump-patch bump-minor bump-major bump-build
+                  bump-patch bump-minor bump-major bump-build \
+                  migration up down list local remote
 
 ifeq ($(strip $(PROJECTS)),)
 $(error PROJECTS 가 비어 있음 — 프로젝트 Makefile 에서 PROJECTS := fe be ... 선언 필요)
@@ -63,6 +64,12 @@ M_BAD_ARGS := $(filter-out $(MOBILE_PROJECTS),$(filter $(PROJECTS),$(MAKECMDGOAL
 # bump-{patch|minor|major} 는 모바일/백엔드 모두, bump-build 는 모바일만 (_bump 에서 거부)
 P_ARGS := $(filter $(PROJECTS),$(MAKECMDGOALS))
 P := $(or $(firstword $(P_ARGS)),$(MOBILE_DEFAULT))
+
+# 마이그레이션 타겟 인자 — make migration {up|down|list} {local|remote} [백엔드]
+# (백엔드 생략 시 첫 fastapi 프로젝트. up/down/list/local/remote 는 no-op 선택자 goal)
+MIG_ACTION := $(filter up down list,$(MAKECMDGOALS))
+MIG_ENV    := $(filter local remote,$(MAKECMDGOALS))
+MIG_PROJ   := $(or $(firstword $(filter $(BACKEND_PROJECTS),$(MAKECMDGOALS))),$(firstword $(BACKEND_PROJECTS)))
 
 # 모바일 대상 파일 경로
 M_PKG            := $(M)/package.json
@@ -195,6 +202,10 @@ run: _require-mobile
 	  (cd $(M) && npx cap run $$RUN_TARGET)
 
 ios android:
+	@:
+
+# migration 타겟의 선택자 goal (no-op) — make migration up local 등
+up down list local remote:
 	@:
 
 # ── 모바일 앱 아카이브 (스토어 업로드 준비 단계까지) ─────────────────
@@ -468,6 +479,71 @@ _apply:
 	@cd $(M) && npm version --no-git-tag-version --allow-same-version $(NEW_MV) >/dev/null
 	@$(MAKE) -s version M=$(M)
 
+# ── DB 마이그레이션 (Alembic) ──────────────────────────────────────────
+# make migration {up|down|list} {local|remote} [백엔드]   (백엔드 생략 시 첫 fastapi)
+#   up=upgrade head  down=downgrade -1  list=current + history(현재 리비전 표시)
+#   local  : <백엔드>/.env.local 의 DB (로컬 docker, alembic 이 자동 로드)
+#   remote : .makerc 의 <백엔드>_REMOTE_* (SSH/포트/DB URL/스키마) 로 SSH 터널을 열어
+#            운영 PG 에 로컬 레포의 alembic 을 적용 — 마이그레이션 파일이 로컬 기준이라
+#            배포 전 적용(migrate-first) 가능하고, 실행 중 앱 컨테이너/배포와 무관.
+#            (접속 좌표는 .makerc 에 둬 앱 런타임 env(api/.env.*)와 분리)
+#            터널 타깃은 기본 서버 localhost:<PG_PORT>. PG 가 host 에 published 되지 않고
+#            docker 네트워크 안에만 있으면 <백엔드>_REMOTE_PG_CONTAINER(안정적 PG 컨테이너명)
+#            를 지정 — 매 실행 시 그 컨테이너 IP 를 resolve 해 거기로 터널한다.
+# up/down 은 local·remote 모두 yes 타이핑 확인. remote 는 추가 경고. list 는 읽기 전용.
+migration:
+	@ACTION="$(strip $(MIG_ACTION))"; ENVV="$(strip $(MIG_ENV))"; PROJ="$(strip $(MIG_PROJ))"; \
+	  if [ "$$(printf '%s' "$$ACTION" | wc -w | tr -d '[:space:]')" != "1" ] || [ "$$(printf '%s' "$$ENVV" | wc -w | tr -d '[:space:]')" != "1" ]; then \
+	    echo "Usage: make migration {up|down|list} {local|remote} [백엔드]"; exit 2; \
+	  fi; \
+	  if [ -z "$$PROJ" ]; then echo "fastapi 백엔드 프로젝트가 없음"; exit 1; fi; \
+	  case "$$ACTION" in \
+	    up) ALCMD="upgrade head";; down) ALCMD="downgrade -1";; list) ALCMD="";; \
+	  esac; \
+	  if [ "$$ENVV" = "local" ]; then \
+	    if [ "$$ACTION" != "list" ]; then \
+	      printf '⚙️  LOCAL 마이그레이션 [%s]: alembic %s\n계속하려면 yes 입력: ' "$$PROJ" "$$ALCMD"; \
+	      read ans; [ "$$ans" = "yes" ] || { echo "중단"; exit 1; }; \
+	    fi; \
+	    if [ "$$ACTION" = "list" ]; then \
+	      ( cd "$$PROJ" && poetry run alembic current && echo "──── history ────" && poetry run alembic history ); \
+	    else \
+	      ( cd "$$PROJ" && poetry run alembic $$ALCMD ); \
+	    fi; \
+	    exit $$?; \
+	  fi; \
+	  RSSH="$($(MIG_PROJ)_REMOTE_SSH)"; \
+	  RPORT="$($(MIG_PROJ)_REMOTE_PG_PORT)"; \
+	  RURL="$($(MIG_PROJ)_REMOTE_DB_URL)"; \
+	  RSCHEMA="$($(MIG_PROJ)_REMOTE_DB_SCHEMA)"; \
+	  RPGC="$($(MIG_PROJ)_REMOTE_PG_CONTAINER)"; \
+	  [ -n "$$RPORT" ] || RPORT=5432; \
+	  [ -n "$$RSCHEMA" ] || RSCHEMA=public; \
+	  if [ -z "$$RSSH" ] || [ -z "$$RURL" ]; then echo ".makerc 에 $(MIG_PROJ)_REMOTE_SSH, $(MIG_PROJ)_REMOTE_DB_URL 설정 필요"; exit 1; fi; \
+	  LPORT=15432; THOST=localhost; \
+	  if [ -n "$$RPGC" ]; then \
+	    THOST=$$(ssh -o ConnectTimeout=12 "$$RSSH" "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $$RPGC" 2>/dev/null); \
+	    [ -n "$$THOST" ] || { echo "PG 컨테이너 IP resolve 실패: $$RPGC @ $$RSSH (컨테이너명/SSH 확인)"; exit 1; }; \
+	  fi; \
+	  printf '\033[1;31m⚠️  REMOTE (운영) 마이그레이션 ⚠️\033[0m\n'; \
+	  printf '  대상   : %s (SSH 터널 127.0.0.1:%s → %s:%s, schema=%s)\n' "$$RSSH" "$$LPORT" "$$THOST" "$$RPORT" "$$RSCHEMA"; \
+	  if [ "$$ACTION" = "list" ]; then printf '  동작   : alembic current + history (읽기 전용)\n'; \
+	  else printf '  동작   : alembic %s\n' "$$ALCMD"; \
+	    printf '\033[1;31m운영 DB 에 적용합니다. yes 입력: \033[0m'; read ans; [ "$$ans" = "yes" ] || { echo "중단"; exit 1; }; \
+	  fi; \
+	  CTL=$$(mktemp -u /tmp/mig-ssh.XXXXXX); \
+	  cleanup() { ssh -S "$$CTL" -O exit "$$RSSH" >/dev/null 2>&1 || true; }; \
+	  trap cleanup EXIT INT TERM; \
+	  echo "→ SSH 터널 여는 중..."; \
+	  ssh -fN -M -S "$$CTL" -L "$${LPORT}:$${THOST}:$${RPORT}" "$$RSSH" || { echo "SSH 터널 실패"; exit 1; }; \
+	  LURL=$$(printf '%s' "$$RURL" | sed -E "s#@[^@/]+/#@127.0.0.1:$$LPORT/#"); \
+	  if [ "$$ACTION" = "list" ]; then \
+	    ( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic current && echo "──── history ────" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic history ); \
+	  else \
+	    ( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic $$ALCMD ); \
+	  fi; \
+	  RC=$$?; cleanup; trap - EXIT INT TERM; exit $$RC
+
 help:
 	@printf "사용법: make <target> [프로젝트]\n\n"
 	@printf "프로젝트\n"
@@ -499,5 +575,10 @@ help:
 	@printf "                         (OTA 프로젝트: 네이티브 변경 시에만 — release-scope 가 재심사 필요 유무 표시)\n"
 	@printf "  version-sync           package.json 마케팅 + 최대 build 로 모바일 파일 동기화\n"
 	@printf "  version-check          모바일 마케팅/빌드 버전 일치 검증 (백엔드 독립 — 제외)\n\n"
+	@printf "DB 마이그레이션 (Alembic) — 백엔드 생략 시 첫 fastapi 프로젝트\n"
+	@printf "  migration {up|down|list} {local|remote} [백엔드]\n"
+	@printf "                         up=upgrade head / down=downgrade -1 / list=current+history\n"
+	@printf "                         local=.env.local / remote=.makerc <백엔드>_REMOTE_* SSH 터널\n"
+	@printf "                         up/down 은 yes 확인 (remote 추가 경고)\n\n"
 	@printf "기타\n"
 	@printf "  help                   이 도움말 표시\n"
