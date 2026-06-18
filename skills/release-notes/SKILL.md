@@ -67,9 +67,16 @@ bump 전(현재 파일 버전 == 직전 태그 버전) 호출하면 비교 기�
 
 기본 동작: 파일 3곳에서 현재 버전을 읽고, 가장 최근 태그를 비교 기준으로 사용. 이때 파일 값 == 최근 태그면 위의 "호출 시점" 규칙대로 사용자 확인 후 중단.
 
+**스토어 노트 생략 모드 (`store-notes:skip`) — OTA web-only 릴리즈 전용**
+
+호출 시 `store-notes:skip` 의도가 전달되면(예: `release` 스킬이 OTA web-only `✅ 재심사 불필요` 로 판정해 호출, 또는 사용자가 "스토어 노트 빼고"/"summary만" 요청) **스토어 노트 2개(`app-store-*.md`, `play-store-*.md`)를 생성하지 않고 `summary.md` 만 작성**한다. OTA web-only 는 스토어에 제출하지 않아 "이번 버전의 새로운 기능" 입력란에 붙여넣을 곳이 없기 때문. 단 `summary.md`(분류표·배포 체크리스트·다음 빌드 메모)는 항상 작성한다 — OTA+BE 조합의 마이그레이션/BE 배포 판정과, **다음 네이티브 제출 시 누적 변경 추적**의 근거가 되기 때문. (다음 네이티브 제출 때 본 스킬을 `since {마지막 네이티브 태그}` 로 다시 돌리면 그동안의 OTA-only 변경을 한꺼번에 묶어 스토어 노트를 작성할 수 있다 — 그래서 OTA 중간 버전마다 스토어 노트를 미리 만들 필요가 없다.)
+
 ## 산출물 (필수)
 
-`docs/release-notes/v{versionName}-b{versionCode}-{YYYY-MM-DD}/` 폴더를 만들고 아래 3개 파일을 작성한다.
+`docs/release-notes/v{versionName}-b{versionCode}-{YYYY-MM-DD}/` 폴더를 만들고 아래 파일을 작성한다.
+
+- **기본(스토어 제출 릴리즈)**: 3개 파일 모두 — `app-store-ko.md`, `play-store-ko.md`, `summary.md`.
+- **`store-notes:skip` 모드(OTA web-only)**: `summary.md` **1개만**. 스토어 노트 2개는 생성하지 않는다. (검증·보고 단계에서 스토어 노트 글자 수 항목은 "해당 없음(store-notes:skip)" 으로 표기.)
 
 폴더명의 `{YYYY-MM-DD}` 규칙:
 - 대상 버전이 아직 태그되지 않음 → **작성일(오늘)**
@@ -248,6 +255,8 @@ git diff --stat ${PREV}..${UPPER} -- {PROJECTS 의 모든 디렉토리 — 예: 
 
 ### 5. 문구 작성 원칙
 
+> **`store-notes:skip` 모드면 이 단계 전체를 건너뛴다** — 스토어 노트를 만들지 않으므로 문구 작성이 없다. 분류표(4단계)만 마치고 바로 6.5(배포 영향 분석)·summary.md 작성으로 진행한다.
+
 **톤 — 프로젝트 컨벤션 따르기**
 
 - **우선순위 1**: 같은 프로젝트의 **이전 출시 노트** (`docs/release-notes/` 최상위의 직전 폴더 — 이동 전이므로 아직 최상위에 있음. 없으면 `docs/release-notes/old/` 의 최신 폴더) 가 있으면 그 톤·문장 길이·인사말 패턴을 그대로 따른다.
@@ -292,7 +301,7 @@ git diff --stat ${PREV}..${UPPER} -- {PROJECTS 의 모든 디렉토리 — 예: 
 
 ### 6. 검증
 
-작성 후 다음을 확인하고 본문 끝에 결과를 보고한다.
+작성 후 다음을 확인하고 본문 끝에 결과를 보고한다. (`store-notes:skip` 모드면 스토어 노트 글자 수 두 항목은 "해당 없음(store-notes:skip)" 으로 표기하고, summary.md 관련 항목만 검증한다.)
 
 - [ ] `app-store-ko.md` ≤ 4000자 (헤드라인·인사말 포함 본문 전체 기준)
 - [ ] `play-store-ko.md` ≤ 500자 (개행 포함 본문 전체 기준)
@@ -351,7 +360,8 @@ LC_ALL=en_US.UTF-8 wc -m docs/release-notes/v{ver}-b{code}-{날짜}/app-store-ko
 `{모바일}/` 변경 유무로 판정. 모바일 프로젝트는 Capacitor 네이티브 앱이라 "배포" = 새 빌드 + App Store/Play 제출이고, 출시 노트를 쓰는 행위 자체와 거의 동치라 대부분 "필요"다. 따라서 유용한 출력은 **음성 케이스를 짚어주는 것**:
 
 - `{모바일}/` 변경 **없음** (BE-only 빌드) → **"스토어 제출 불필요 — BE 배포만으로 반영됨"** 을 명시.
-- `{모바일}/` 변경 있음 → "새 앱 빌드 + 스토어 제출 필요" (versionCode bump 가 이를 전제).
+- `{모바일}/` 변경 있음 · **OTA web-only**(`store-notes:skip` 모드 / `✅ 재심사 불필요`) → **"스토어 제출 불필요 — OTA 번들 배포로 반영, 빌드 번호 유지"**. 누적 변경은 다음 네이티브 제출 때 스토어 노트로 묶여 나간다.
+- `{모바일}/` 변경 있음 · 스토어 제출 케이스(비-OTA 또는 OTA 네이티브 변경) → "새 앱 빌드 + 스토어 제출 필요" (versionCode bump 가 이를 전제).
 
 ### 6.7. 이전 폴더 보관 처리
 
@@ -362,9 +372,9 @@ LC_ALL=en_US.UTF-8 wc -m docs/release-notes/v{ver}-b{code}-{날짜}/app-store-ko
 **최초 작성 직후 보고 형식** — 대화창에 아래만 출력. 전체 본문은 파일로만 저장 (길어서 가독성 저해).
 
 ```
-폴더: docs/release-notes/v{ver}-b{code}-{날짜}/
+폴더: docs/release-notes/v{ver}-b{code}-{날짜}/   (store-notes:skip 모드면 "summary.md 만" 표기)
 old/ 이동: (이동한 이전 버전 폴더 목록, 없으면 "없음")
-글자 수: app-store-ko.md NNN / 4000, play-store-ko.md NNN / 500
+글자 수: app-store-ko.md NNN / 4000, play-store-ko.md NNN / 500   (skip 모드면 "해당 없음(store-notes:skip)")
 분류: NEW n · IMPROVE n · FIX n · INTERNAL n (스토어 본문에서 제외)
 잠정 분류 항목: (있으면 리스트, 없으면 "없음")
 
@@ -384,7 +394,7 @@ old/ 이동: (이동한 이전 버전 폴더 목록, 없으면 "없음")
 `release/*` → `main` PR 작성 시, PR description 에 다음 두 가지를 붙이면 코드 리뷰어가 변경 범위와 사용자 영향도를 한눈에 본다:
 
 1. `summary.md` 의 "분류표" 섹션 (마크다운 표 그대로 복사)
-2. `app-store-ko.md` 본문 (사용자에게 어떻게 전달되는지 미리 보기)
+2. `app-store-ko.md` 본문 (사용자에게 어떻게 전달되는지 미리 보기) — `store-notes:skip` 모드면 스토어 노트가 없으므로 이 항목은 생략하고 분류표만 첨부
 
 스킬은 PR 을 자동 생성하지 않는다 — 사용자가 직접 `gh pr create` 시 위 두 블록을 본문에 포함시키도록 안내만 한다.
 

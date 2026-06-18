@@ -83,7 +83,8 @@ git flow release start {대표 태그}
 
 ### 5. 출시 노트 / CHANGELOG
 
-- **모바일 포함**: `release-notes` 스킬 호출 (프로젝트에 해당 스킬 가정이 안 맞으면 CHANGELOG.md 정리만). 산출물 검토 후 커밋.
+- **모바일 포함 · 스토어 제출 필요**(비-OTA 모바일, OTA 네이티브 변경 `📱 재심사 필요`): `release-notes` 스킬 호출 → 스토어 노트 2개 + summary.md 생성 (프로젝트에 해당 스킬 가정이 안 맞으면 CHANGELOG.md 정리만). 산출물 검토 후 커밋.
+- **모바일 포함 · OTA web-only**(`✅ 재심사 불필요`): `release-notes` 스킬을 **`store-notes:skip`(스토어 노트 생략) 의도로 호출** → **summary.md 만 생성**. 스토어에 제출하지 않아 app-store/play-store 입력란에 붙여넣을 곳이 없기 때문. 단 summary.md(배포 체크리스트·분류표)는 여전히 필요 — OTA+BE 조합의 마이그레이션/BE 배포 판정과, 다음 네이티브 제출 시 누적 변경 추적에 쓰인다. 검토 후 커밋. (다음 네이티브 제출 때 `release-notes` 를 `since {마지막 네이티브 태그}` 로 돌려 그동안의 OTA-only 변경을 한꺼번에 묶어 스토어 노트를 작성한다 — 그래서 OTA 중간 버전마다 스토어 노트를 미리 만들 필요가 없다.)
 - **백엔드-only**: CHANGELOG.md 정리만 (스토어 노트 없음). 커밋.
 
 ### 6. 릴리즈 finish + 태그 주입
@@ -134,7 +135,7 @@ git tag -a -m "{프로젝트}-v{...}" {프로젝트}-v{...} main
 | scope | 태그 (예) | bump | 노트 | 번들 배포 | 스토어 제출 | main push 효과 |
 |-------|---------|------|------|---------|----------|---------------|
 | 모바일-only | `fe-v{X.Y.Z}_{N}` | bump-{type} `<모바일>` + bump-build `<모바일>` | release-notes | 해당 없음 | 필요 | BE 재배포 없음 |
-| 모바일(OTA) web-only | `fe-v{X.Y.Z}_{N}` (N 유지) | bump-{type} `<모바일>` (bump-build 생략) | release-notes | ✅ 필요 (OTA 번들) | 불필요 | BE 재배포 없음 · 스토어 재심사 불필요 |
+| 모바일(OTA) web-only | `fe-v{X.Y.Z}_{N}` (N 유지) | bump-{type} `<모바일>` (bump-build 생략) | release-notes (summary만, 스토어 노트 생략) | ✅ 필요 (OTA 번들) | 불필요 | BE 재배포 없음 · 스토어 재심사 불필요 |
 | 모바일(OTA) 네이티브 | `fe-v{X.Y.Z}_{N+1}` | bump-{type} + bump-build `<모바일>` | release-notes | 불필요 (빌드에 포함) | 📱 필요 | BE 재배포 없음 · 스토어 재심사 필요 |
 | 모바일+백엔드 | `fe-v{X.Y.Z}_{N}` + `be-v{X.Y.Z}` | bump-{type}+bump-build `<모바일>` & bump-{type} `<백엔드>` | release-notes | (모바일 판정대로) | (모바일 판정대로) | BE 자동 배포 (먼저 나감 — 하위호환 필수) |
 | 백엔드-only | `be-v{X.Y.Z}` (변경된 백엔드마다) | bump-{type} `<백엔드>` | CHANGELOG 만 | 해당 없음 | 해당 없음 | BE 자동 배포 |
