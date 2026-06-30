@@ -509,7 +509,7 @@ migration:
 	    if [ "$$ACTION" = "list" ]; then \
 	      CUROUT=$$( cd "$$PROJ" && poetry run alembic current 2>/dev/null ); \
 	      HIST=$$( cd "$$PROJ" && poetry run alembic history 2>/dev/null ); RC=$$?; \
-	      CUR=$$(printf '%s\n' "$$CUROUT" | grep -oE '[0-9a-f]{8,}' | tr '\n' ' '); \
+	      CUR=$$(printf '%s\n' "$$CUROUT" | awk 'NF{print $$1}' | tr '\n' ' '); \
 	      printf '\n📋 마이그레이션 [%s] · %s\n\n' "$$PROJ" "$$ENVV"; \
 	      printf '%s\n' "$$HIST" | fmt_mig "$$CUR"; \
 	      if [ -n "$$CUR" ]; then printf '\n현재 리비전: %s\n' "$$CUR"; else printf '\n현재 리비전: (DB 연결 안 됨)\n'; fi; \
@@ -550,7 +550,7 @@ migration:
 	  if [ "$$ACTION" = "list" ]; then \
 	    CUROUT=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic current 2>/dev/null ); \
 	    HIST=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic history 2>/dev/null ); RC=$$?; \
-	    CUR=$$(printf '%s\n' "$$CUROUT" | grep -oE '[0-9a-f]{8,}' | tr '\n' ' '); \
+	    CUR=$$(printf '%s\n' "$$CUROUT" | awk 'NF{print $$1}' | tr '\n' ' '); \
 	    printf '\n📋 마이그레이션 [%s] · %s\n\n' "$$PROJ" "$$ENVV"; \
 	    printf '%s\n' "$$HIST" | fmt_mig "$$CUR"; \
 	    if [ -n "$$CUR" ]; then printf '\n현재 리비전: %s\n' "$$CUR"; else printf '\n현재 리비전: (DB 연결 안 됨)\n'; fi; \
