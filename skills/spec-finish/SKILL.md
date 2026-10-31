@@ -33,14 +33,17 @@ spec-finish는 feature 브랜치에서 실행해야 합니다.
 
 ### 2단계 — docs 파일 검토 및 업데이트
 
-`docs/backlog.md`, `docs/decisions.md`, `docs/roadmap.md`를 읽고 이번 feature와 관련해 추가할 내용을 검토합니다.
+`docs/decisions.md`, `docs/roadmap.md`와 작업 후보 저장소를 읽고 이번 feature와 관련해 추가할 내용을 검토합니다.
+
+**작업 후보 저장소 판별:** `docs/backlog.md`가 있으면 backlog 모드, 없으면 GitHub 이슈 모드(`gh issue list --state open --limit 200`)로 진행합니다.
 
 **검토 기준:**
 
-**backlog.md**
+**backlog.md / GitHub 이슈**
 
 - spec-current.md "우려사항/리스크", "TODO" 섹션에서 아직 미등록된 후속 작업이 있는지 확인
 - 구현 중 발생한 기술 부채, 미완성 항목 중 기록이 필요한 것
+- (이슈 모드) 이번 feature가 해결한 이슈 확인 — spec-current.md 의 `Issue: #N` 또는 `gh issue list --search <키워드>`
 
 **decisions.md**
 
@@ -71,7 +74,9 @@ header: "문서 업데이트"
 question: "이번 feature 완료 후 다음 문서 업데이트를 제안합니다. 적용할 항목을 선택하세요."
 multiSelect: true
 options:
-  - label: "[backlog] <항목명>", description: "추가할 내용 한 줄 요약"  (추가할 내용이 있을 때만)
+  - label: "[backlog] <항목명>", description: "추가할 내용 한 줄 요약"  (backlog 모드, 추가할 내용이 있을 때만)
+  - label: "[issue 생성] <제목>", description: "생성할 이슈 한 줄 요약 + 라벨"  (이슈 모드, 새 후속 작업이 있을 때만)
+  - label: "[issue 닫기] #N <제목>", description: "이번 feature로 해결 — 완료 댓글 후 close"  (이슈 모드, 해결한 이슈가 있을 때만)
   - label: "[decisions] <결정명>", description: "추가할 내용 한 줄 요약"  (추가할 내용이 있을 때만)
   - label: "[roadmap] <항목명>", description: "변경할 내용 한 줄 요약"  (변경할 내용이 있을 때만)
   - label: "[스킵] 문서 변경 없음", description: "모든 docs 파일 수정 건너뜀"
@@ -83,9 +88,12 @@ options:
 **사용자가 선택한 항목만 수정합니다.** 수정이 발생한 파일이 있으면 한 번에 커밋합니다:
 
 ```bash
-git add docs/backlog.md docs/decisions.md docs/roadmap.md
+git add docs/decisions.md docs/roadmap.md
+[ -f docs/backlog.md ] && git add docs/backlog.md
 git commit -m "docs: feature 완료 후 문서 업데이트"
 ```
+
+이슈 모드에서 선택된 이슈 항목은 `gh issue create --title ... --body-file ... --label ...` / `gh issue close <N> --comment "<브랜치·spec-history 파일명> 로 완료"` 로 처리합니다(커밋 대상 아님).
 
 (선택 항목 없거나 "[스킵]" 선택 시 커밋 건너뜀)
 
