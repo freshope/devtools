@@ -498,6 +498,7 @@ migration:
 	  fi; \
 	  if [ -z "$$PROJ" ]; then echo "fastapi 백엔드 프로젝트가 없음"; exit 1; fi; \
 	  fmt_mig() { awk -v cur="$$1" 'function trim(s){gsub(/^[ \t]+|[ \t]+$$/,"",s);return s} {p=index($$0," -> ");if(p==0){rawl[++n]=$$0;israw[n]=1;next}rest=substr($$0,p+4);rev=rest;sub(/[ ,].*/,"",rev);c=index(rest,",");if(c>0){msg=trim(substr(rest,c+1));flg=substr(rest,length(rev)+1,c-length(rev)-1)}else{msg="";flg=substr(rest,length(rev)+1)}gsub(/[()]/," ",flg);revs[++n]=rev;msgs[n]=msg;flags[n]=trim(flg);israw[n]=0} END{seq=0;for(i=n;i>=1;i--){if(israw[i]){printf "  %s\n",rawl[i];continue}seq++;tag=flags[i];gsub(/[ \t]+/,", ",tag);if(cur!=""&&index(" " cur " "," " revs[i] " ")>0)tag=(tag==""?"current":tag ", current");printf "  %03d  %-12s  %s",seq,revs[i],msgs[i];if(tag!="")printf "   (%s)",tag;printf "\n"}if(n==0)print "  (마이그레이션 없음)"}'; }; \
+	  show_err() { [ -s "$$1" ] || return 0; printf '\n--- alembic stderr (%s) ---\n' "$$2"; grep -v '^INFO ' "$$1" | tail -n 30; return 0; }; \
 	  case "$$ACTION" in \
 	    up) ALCMD="upgrade head";; down) ALCMD="downgrade -1";; list) ALCMD="";; \
 	  esac; \
@@ -507,17 +508,21 @@ migration:
 	      read ans; [ "$$ans" = "yes" ] || { echo "중단"; exit 1; }; \
 	    fi; \
 	    if [ "$$ACTION" = "list" ]; then \
-	      CUROUT=$$( cd "$$PROJ" && poetry run alembic current 2>/dev/null ); \
-	      HIST=$$( cd "$$PROJ" && poetry run alembic history 2>/dev/null ); RC=$$?; \
+	      ERRF=$$(mktemp /tmp/mig-err.XXXXXX); \
+	      CUROUT=$$( cd "$$PROJ" && poetry run alembic current 2>"$$ERRF" ); CRC=$$?; \
+	      HIST=$$( cd "$$PROJ" && poetry run alembic history 2>>"$$ERRF" ); RC=$$?; \
 	      CUR=$$(printf '%s\n' "$$CUROUT" | awk 'NF{print $$1}' | tr '\n' ' '); \
 	      printf '\n📋 마이그레이션 [%s] · %s\n\n' "$$PROJ" "$$ENVV"; \
 	      printf '%s\n' "$$HIST" | fmt_mig "$$CUR"; \
 	      if [ -n "$$CUR" ]; then printf '\n현재 리비전: %s\n' "$$CUR"; else printf '\n현재 리비전: (DB 연결 안 됨)\n'; fi; \
+	      if [ -z "$$CUR" ] || [ $$CRC -ne 0 ] || [ $$RC -ne 0 ]; then show_err "$$ERRF" "current RC=$$CRC, history RC=$$RC"; fi; \
+	      rm -f "$$ERRF"; [ $$CRC -eq 0 ] || RC=$$CRC; \
 	    else \
 	      OUT=$$( cd "$$PROJ" && poetry run alembic $${=ALCMD} 2>&1 ); RC=$$?; printf '%s\n' "$$OUT"; \
 	      if [ $$RC -eq 0 ]; then \
 	        if printf '%s' "$$OUT" | grep -qE 'Running (upgrade|downgrade)'; then echo "✅ 마이그레이션 적용 완료"; \
 	        else echo "ℹ️  이미 최신 상태 — 적용할 변경 없음"; fi; \
+	      else echo "❌ alembic 실패 (RC=$$RC) — 위 출력(stderr 포함)이 원인. 적용되지 않았을 수 있으니 migration list 로 확인"; \
 	      fi; \
 	    fi; \
 	    exit $$RC; \
@@ -548,17 +553,21 @@ migration:
 	  ssh -fN -M -S "$$CTL" -L "$${LPORT}:$${THOST}:$${RPORT}" "$$RSSH" || { echo "SSH 터널 실패"; exit 1; }; \
 	  LURL=$$(printf '%s' "$$RURL" | sed -E "s#@[^@/]+/#@127.0.0.1:$$LPORT/#"); \
 	  if [ "$$ACTION" = "list" ]; then \
-	    CUROUT=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic current 2>/dev/null ); \
-	    HIST=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic history 2>/dev/null ); RC=$$?; \
+	    ERRF=$$(mktemp /tmp/mig-err.XXXXXX); \
+	    CUROUT=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic current 2>"$$ERRF" ); CRC=$$?; \
+	    HIST=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic history 2>>"$$ERRF" ); RC=$$?; \
 	    CUR=$$(printf '%s\n' "$$CUROUT" | awk 'NF{print $$1}' | tr '\n' ' '); \
 	    printf '\n📋 마이그레이션 [%s] · %s\n\n' "$$PROJ" "$$ENVV"; \
 	    printf '%s\n' "$$HIST" | fmt_mig "$$CUR"; \
 	    if [ -n "$$CUR" ]; then printf '\n현재 리비전: %s\n' "$$CUR"; else printf '\n현재 리비전: (DB 연결 안 됨)\n'; fi; \
+	    if [ -z "$$CUR" ] || [ $$CRC -ne 0 ] || [ $$RC -ne 0 ]; then show_err "$$ERRF" "current RC=$$CRC, history RC=$$RC"; fi; \
+	    rm -f "$$ERRF"; [ $$CRC -eq 0 ] || RC=$$CRC; \
 	  else \
 	    OUT=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic $${=ALCMD} 2>&1 ); RC=$$?; printf '%s\n' "$$OUT"; \
 	    if [ $$RC -eq 0 ]; then \
 	      if printf '%s' "$$OUT" | grep -qE 'Running (upgrade|downgrade)'; then echo "✅ 마이그레이션 적용 완료"; \
 	      else echo "ℹ️  이미 최신 상태 — 적용할 변경 없음"; fi; \
+	    else echo "❌ alembic 실패 (RC=$$RC) — 위 출력(stderr 포함)이 원인. 적용되지 않았을 수 있으니 migration list 로 확인"; \
 	    fi; \
 	  fi; \
 	  cleanup; trap - EXIT INT TERM; exit $$RC
