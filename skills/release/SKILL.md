@@ -11,7 +11,7 @@ description: devtools Makefile.common 을 쓰는 모노레포(invest-note, today
 
 아래가 모두 성립하는 프로젝트에서만 동작한다. 하나라도 어긋나면 한 줄 보고 후 중단.
 
-1. **공용 Makefile** — 루트 Makefile 에서 `PROJECTS` 와 프로젝트별 변수(`<p>_FRAMEWORK`, `<p>_MOBILE` 등)를 선언하고 `~/workspace/devtools/Makefile.common` 을 include. `release-scope`, `bump-{patch|minor|major|build}`, `version-check` 타깃 사용 가능. `bump-{patch|minor|major}` 는 임의 프로젝트명을 마지막 인자로 받고(생략 시 모바일 기본 대상), `bump-build` 는 모바일 전용. 모바일 빌드/아카이브 타깃도 프로젝트명을 인자로 받음.
+1. **공용 Makefile** — 루트 Makefile 에서 `PROJECTS` 와 프로젝트별 변수(`<p>_FRAMEWORK`, `<p>_MOBILE` 등)를 선언하고 `~/workspace/devtools/Makefile.common` 을 include. `release-scope`, `bump-{patch|minor|major|build}`, `version-check` 타깃 사용 가능. `bump-{patch|minor|major}` 는 임의 프로젝트명을 마지막 인자로 받고(생략 시 모바일 기본 대상), `bump-build` 는 모바일 전용. 모바일 빌드/아카이브 타깃도 프로젝트명을 인자로 받음. 프로젝트 폴더가 이름과 다르면(예: `apps/app`) `<p>_DIR` 로 지정 — 기본값은 프로젝트명(= 폴더명), 태그 접두어·인자는 계속 프로젝트명.
 2. **Git Flow** — `develop`(통합) / `main`(운영) / `release/*`. release finish 는 `-n` 으로 자동 태깅을 끄고, 변경된 프로젝트별 태그를 main 머지 커밋에 수동 주입한다 (6단계).
 3. **태그 규칙** — 변경된 각 프로젝트마다 태그 1개. `{프로젝트}-v{X.Y.Z}` (모바일은 `{프로젝트}-v{X.Y.Z}_{build}`). 예: `fe-v1.2.4_41` / `be-v0.5.1` / `admin-be-v2.0.1`. 모든 태그 SemVer. **대표 태그**(= 릴리즈 브랜치명) = 모바일 > 백엔드 > 기타(비모바일 nextjs) 순으로 변경된 첫 프로젝트의 태그. (OTA web-only 릴리즈는 빌드 번호가 직전과 동일 — 예: `fe-v1.2.4_40` 다음에 `fe-v1.2.5_40`. 마케팅 버전이 달라 태그는 고유하다.)
 4. **버전 체계** — 모바일 프로젝트 3곳(package.json, Android gradle, iOS pbxproj) 동기화. 백엔드 `pyproject.toml` 은 독립 SemVer (`make bump-{patch|minor|major} <백엔드>` 로 갱신, 빌드 번호 없음).

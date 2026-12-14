@@ -1,18 +1,19 @@
 SHELL := /bin/zsh
 
 # ── 프로젝트 선언 (프로젝트 Makefile 에서 include 전에 설정) ────────────
-# PROJECTS := fe be admin-fe admin-be        # 이름 = 모노레포 내 폴더명
+# PROJECTS := fe be admin-fe admin-be        # 이름 = 모노레포 내 폴더명(기본) — 다르면 <p>_DIR
 #
 # 프로젝트별 변수 (<이름>_<KEY>):
 #   <p>_FRAMEWORK       nextjs | fastapi                    (필수)
 #   <p>_PORT            dev 서버 포트                        (필수)
+#   <p>_DIR             프로젝트 폴더 경로 (기본 <p> — 예: apps/fe). 태그 접두어·인자는 계속 프로젝트명
 #   <p>_MOBILE          1 → Capacitor 모바일 앱 (nextjs 전용)
 #   <p>_OTA             1 → OTA(web 번들 무선 배포) 사용 (모바일 전용)
 #                          네이티브(ios/android/capacitor.config) 변경 시에만 빌드 번호 증가
 #   <p>_ARCHIVE_PREFIX  아카이브 파일명 prefix (기본: 프로젝트명)
 #   <p>_IOS_XCODEPROJ   기본 App.xcodeproj
 #   <p>_IOS_SCHEME      기본 App
-#   <p>_IOS_PROJ_DIR    iOS 네이티브 프로젝트 경로 (기본 <p>/ios/App)
+#   <p>_IOS_PROJ_DIR    iOS 네이티브 프로젝트 경로 (기본 <p>_DIR/ios/App)
 #   fastapi 전용:
 #   <p>_APP             uvicorn 앱 경로 (기본 main:app)
 #   <p>_PYTHONPATH      PYTHONPATH (기본 빈 값)
@@ -40,6 +41,9 @@ $(foreach p,$(PROJECTS),\
   $(if $(filter $(SUPPORTED_FRAMEWORKS),$($(p)_FRAMEWORK)),,$(error $(p)_FRAMEWORK 가 없거나 미지원: "$($(p)_FRAMEWORK)" (지원: $(SUPPORTED_FRAMEWORKS))))\
   $(if $(filter 1,$($(p)_OTA)),$(if $(filter 1,$($(p)_MOBILE)),,$(error $(p)_OTA 는 모바일 전용 — $(p)_MOBILE := 1 필요)))\
   $(if $($(p)_PORT),,$(error $(p)_PORT 가 설정되지 않음)))
+
+# 폴더 경로 기본값 — 프로젝트명 = 폴더명 (모노레포 apps/<p> 등은 <p>_DIR 로 지정)
+$(foreach p,$(PROJECTS),$(eval $(p)_DIR ?= $(p)))
 
 # fastapi 기본값
 $(foreach p,$(PROJECTS),$(if $(filter fastapi,$($(p)_FRAMEWORK)),\
@@ -72,12 +76,13 @@ MIG_ENV    := $(filter local remote,$(MAKECMDGOALS))
 MIG_PROJ   := $(or $(firstword $(filter $(BACKEND_PROJECTS),$(MAKECMDGOALS))),$(firstword $(BACKEND_PROJECTS)))
 
 # 모바일 대상 파일 경로
-M_PKG            := $(M)/package.json
-M_IOS_PROJ_DIR   := $(or $($(M)_IOS_PROJ_DIR),$(M)/ios/App)
+M_DIR            := $(if $(M),$(or $($(M)_DIR),$(M)))
+M_PKG            := $(M_DIR)/package.json
+M_IOS_PROJ_DIR   := $(or $($(M)_IOS_PROJ_DIR),$(M_DIR)/ios/App)
 M_IOS_XCODEPROJ  := $(or $($(M)_IOS_XCODEPROJ),App.xcodeproj)
 M_IOS_SCHEME     := $(or $($(M)_IOS_SCHEME),App)
 M_PBXPROJ        := $(M_IOS_PROJ_DIR)/$(M_IOS_XCODEPROJ)/project.pbxproj
-M_ANDROID_GRADLE := $(M)/android/app/build.gradle
+M_ANDROID_GRADLE := $(M_DIR)/android/app/build.gradle
 M_ARCHIVE_PREFIX := $(or $($(M)_ARCHIVE_PREFIX),$(M))
 
 # ── 내부 ────────────────────────────────────────────────────────────
@@ -94,7 +99,7 @@ endif
 _empty :=
 _space := $(_empty) $(_empty)
 # release-scope 용: 프로젝트 디렉토리 매칭 정규식 (^(fe|be|...)/)
-PROJ_DIR_RE  := ^($(subst $(_space),|,$(strip $(PROJECTS))))/
+PROJ_DIR_RE  := ^($(subst $(_space),|,$(strip $(foreach p,$(PROJECTS),$($(p)_DIR)))))/
 # 루트 pnpm 워크스페이스 파일 — 기본 모바일 프로젝트($(MOBILE_DEFAULT)) 변경으로 집계
 # (한계: 워크스페이스에 nextjs 프로젝트가 여럿이면 다른 프로젝트의 의존성 변경도
 #  루트 lockfile 을 통해 기본 모바일 프로젝트 변경으로 잡힐 수 있음)
@@ -149,11 +154,11 @@ endef
 # 프레임워크별 dev 실행 레시피 — $(call launch_<framework>,<프로젝트>)
 # 새 프레임워크 지원: SUPPORTED_FRAMEWORKS 에 추가 + launch_<이름> define 작성
 define launch_fastapi
-nohup sh -c 'cd $(1) && exec env PYTHONPATH=$($(1)_PYTHONPATH) poetry run uvicorn $($(1)_APP) $($(1)_UVICORN_OPTS) --port $($(1)_PORT)' > $(DEV_LOG_DIR)/$(1).log 2>&1 & echo $$! > $(DEV_PID_DIR)/$(1).pid
+nohup sh -c 'cd $($(1)_DIR) && exec env PYTHONPATH=$($(1)_PYTHONPATH) poetry run uvicorn $($(1)_APP) $($(1)_UVICORN_OPTS) --port $($(1)_PORT)' > $(DEV_LOG_DIR)/$(1).log 2>&1 & echo $$! > $(DEV_PID_DIR)/$(1).pid
 endef
 
 define launch_nextjs
-nohup env PATH="$(NODE_BIN_DIR):$$PATH" sh -c 'cd $(1) && exec pnpm dev --hostname 127.0.0.1 --port $($(1)_PORT)' > $(DEV_LOG_DIR)/$(1).log 2>&1 & echo $$! > $(DEV_PID_DIR)/$(1).pid
+nohup env PATH="$(NODE_BIN_DIR):$$PATH" sh -c 'cd $($(1)_DIR) && exec pnpm dev --hostname 127.0.0.1 --port $($(1)_PORT)' > $(DEV_LOG_DIR)/$(1).log 2>&1 & echo $$! > $(DEV_PID_DIR)/$(1).pid
 endef
 
 dev: $(addprefix _dev-,$(DEV_SERVICES))
@@ -179,13 +184,13 @@ BUILD_TARGETS := ios android
 endif
 
 build: _require-mobile
-	@cd $(M) && pnpm build
+	@cd $(M_DIR) && pnpm build
 	@if [ "$(BUILD_TARGETS)" = "ios android" ]; then \
 		echo "→ npx cap sync (ios + android)"; \
-		cd $(M) && npx cap sync; \
+		cd $(M_DIR) && npx cap sync; \
 	else \
 		echo "→ npx cap sync $(BUILD_TARGETS)"; \
-		cd $(M) && npx cap sync $(BUILD_TARGETS); \
+		cd $(M_DIR) && npx cap sync $(BUILD_TARGETS); \
 	fi
 
 run: _require-mobile
@@ -195,11 +200,11 @@ run: _require-mobile
 	    echo "Usage: make run {ios|android} [프로젝트]"; \
 	    exit 2; \
 	  fi; \
-	  (cd $(M) && pnpm build); \
+	  (cd $(M_DIR) && pnpm build); \
 	  echo "→ npx cap sync $$RUN_TARGET"; \
-	  (cd $(M) && npx cap sync $$RUN_TARGET); \
+	  (cd $(M_DIR) && npx cap sync $$RUN_TARGET); \
 	  echo "→ npx cap run $$RUN_TARGET"; \
-	  (cd $(M) && npx cap run $$RUN_TARGET)
+	  (cd $(M_DIR) && npx cap run $$RUN_TARGET)
 
 ios android:
 	@:
@@ -246,7 +251,7 @@ _archive-ios:
 	  open "$$ARCHIVE_PATH"
 
 _archive-android:
-	@ANDROID_DIR="$(M)/android"; \
+	@ANDROID_DIR="$(M_DIR)/android"; \
 	  OUT_AAB="$$ANDROID_DIR/app/build/outputs/bundle/release/app-release.aab"; \
 	  echo "→ ./gradlew bundleRelease ($$ANDROID_DIR)"; \
 	  (cd "$$ANDROID_DIR" && chmod +x ./gradlew && ./gradlew bundleRelease); \
@@ -305,14 +310,14 @@ version:
 	fi
 	@if [ -n "$(BACKEND_PROJECTS)" ]; then \
 	  printf "Backend version (독립, SemVer)\n"; \
-	  for f in $(addsuffix /pyproject.toml,$(BACKEND_PROJECTS)); do \
+	  for f in $(foreach p,$(BACKEND_PROJECTS),$($(p)_DIR)/pyproject.toml); do \
 	    v=$$(grep -m1 '^version = ' $$f | sed -E 's/version = "([^"]+)"/\1/'); \
 	    printf "  %-22s: %s\n" "$$f" "$$v"; \
 	  done; \
 	fi
 	@if [ -n "$(OTHER_PROJECTS)" ]; then \
 	  printf "기타 version (독립, SemVer)\n"; \
-	  for f in $(addsuffix /package.json,$(OTHER_PROJECTS)); do \
+	  for f in $(foreach p,$(OTHER_PROJECTS),$($(p)_DIR)/package.json); do \
 	    v=$$(node -p "require('./$$f').version"); \
 	    printf "  %-22s: %s\n" "$$f" "$$v"; \
 	  done; \
@@ -347,8 +352,8 @@ version-sync: _require-mobile
 # 기본 모바일 프로젝트($(MOBILE_DEFAULT)) 변경으로 집계.
 
 # 프로젝트 메타 테이블 — Make 확장 시점에 _IOS_* 오버라이드 해석.
-#   <p>:<kind M=모바일|B=백엔드|O=기타>:<pbxproj 경로>:<gradle 경로>:<ota 1|0>  (pbxproj/gradle/ota 는 M 만 사용)
-SCOPE_META := $(foreach p,$(PROJECTS),$(p):$(if $(filter 1,$($(p)_MOBILE)),M,$(if $(filter fastapi,$($(p)_FRAMEWORK)),B,O)):$(or $($(p)_IOS_PROJ_DIR),$(p)/ios/App)/$(or $($(p)_IOS_XCODEPROJ),App.xcodeproj)/project.pbxproj:$(p)/android/app/build.gradle:$(if $(filter 1,$($(p)_OTA)),1,0))
+#   <p>:<kind M=모바일|B=백엔드|O=기타>:<pbxproj 경로>:<gradle 경로>:<ota 1|0>:<폴더>  (pbxproj/gradle/ota 는 M 만 사용)
+SCOPE_META := $(foreach p,$(PROJECTS),$(p):$(if $(filter 1,$($(p)_MOBILE)),M,$(if $(filter fastapi,$($(p)_FRAMEWORK)),B,O)):$(or $($(p)_IOS_PROJ_DIR),$($(p)_DIR)/ios/App)/$(or $($(p)_IOS_XCODEPROJ),App.xcodeproj)/project.pbxproj:$($(p)_DIR)/android/app/build.gradle:$(if $(filter 1,$($(p)_OTA)),1,0):$($(p)_DIR))
 
 release-scope:
 	@git fetch -q origin main 2>/dev/null || true; \
@@ -358,8 +363,9 @@ release-scope:
 	  CHANGED=$$(git diff --name-only $$BASE..HEAD); \
 	  printf "%s 대비 변경 (merge-base 기준)\n" "$$REF"; \
 	  SCOPE=""; ANY_HIT=0; BE_HIT=0; HIT_LIST=" "; \
-	  for p in $(PROJECTS); do \
-	    N=$$(printf "%s" "$$CHANGED" | grep -cE "^$$p/"); \
+	  for pd in $(foreach p,$(PROJECTS),$(p):$($(p)_DIR)); do \
+	    p=$${pd%%:*}; D=$${pd#*:}; \
+	    N=$$(printf "%s" "$$CHANGED" | grep -cE "^$$D/"); \
 	    if [ "$$p" = "$(MOBILE_DEFAULT)" ]; then \
 	      N=$$((N + $$(printf "%s" "$$CHANGED" | grep -cE '$(PNPM_ROOT_RE)'))); \
 	    fi; \
@@ -380,17 +386,17 @@ release-scope:
 	  if [ "$$ANY_HIT" = "1" ]; then \
 	    printf "변경된 프로젝트별 태그 후보 (bump-patch 기준 — minor/major 는 직접 판단):\n"; \
 	    for e in $(SCOPE_META); do \
-	      IFS=: read -r p KIND PBX GRADLE OTA <<< "$$e"; \
+	      IFS=: read -r p KIND PBX GRADLE OTA D <<< "$$e"; \
 	      case "$$HIT_LIST" in *" $$p "*) ;; *) continue;; esac; \
 	      if [ "$$KIND" = "M" ]; then \
-	        PV=$$(node -p "require('./$$p/package.json').version"); \
+	        PV=$$(node -p "require('./$$D/package.json').version"); \
 	        IBV=$$(grep -m1 "CURRENT_PROJECT_VERSION = " "$$PBX" | sed -E 's/.*= //; s/;//; s/[[:space:]]+//g'); \
 	        ANC=$$(awk '/versionCode/ {print $$2}' "$$GRADLE"); \
 	        BUILD=$$IBV; if [ "$$ANC" -gt "$$BUILD" ]; then BUILD=$$ANC; fi; \
 	        IFS=. read -r MA MI PA <<< "$$PV"; \
 	        NEW_MV="$$MA.$$MI.$$((PA+1))"; \
 	        if [ "$$OTA" = "1" ]; then \
-	          NAT=$$(printf "%s" "$$CHANGED" | grep -cE "^$$p/(ios|android)/|^$$p/capacitor\.config\."); \
+	          NAT=$$(printf "%s" "$$CHANGED" | grep -cE "^$$D/(ios|android)/|^$$D/capacitor\.config\."); \
 	          if [ "$$NAT" -gt 0 ]; then \
 	            printf "  → %s-v%s_%s   (네이티브 변경 %s files → 빌드 +1, 📱 앱 재심사 필요)\n" "$$p" "$$NEW_MV" "$$((BUILD+1))" "$$NAT"; \
 	          else \
@@ -401,9 +407,9 @@ release-scope:
 	        fi; \
 	      else \
 	        if [ "$$KIND" = "B" ]; then \
-	          PV=$$(grep -m1 '^version = ' "$$p/pyproject.toml" | sed -E 's/version = "([^"]+)"/\1/'); \
+	          PV=$$(grep -m1 '^version = ' "$$D/pyproject.toml" | sed -E 's/version = "([^"]+)"/\1/'); \
 	        else \
-	          PV=$$(node -p "require('./$$p/package.json').version"); \
+	          PV=$$(node -p "require('./$$D/package.json').version"); \
 	        fi; \
 	        IFS=. read -r MA MI PA <<< "$$PV"; \
 	        printf "  → %s-v%s   (현재 %s)\n" "$$p" "$$MA.$$MI.$$((PA+1))" "$$PV"; \
@@ -438,10 +444,10 @@ _bump:
 	  if [ "$$IS_MOBILE" = "1" ]; then \
 	    CUR=$$(node -p "require('./$(M_PKG)').version"); SRC="$(M_PKG)"; \
 	  elif [ "$$IS_BACKEND" = "1" ]; then \
-	    SRC="$(M)/pyproject.toml"; \
+	    SRC="$(M_DIR)/pyproject.toml"; \
 	    CUR=$$(grep -m1 '^version = ' "$$SRC" | sed -E 's/version = "([^"]+)"/\1/'); \
 	  else \
-	    SRC="$(M)/package.json"; \
+	    SRC="$(M_DIR)/package.json"; \
 	    CUR=$$(node -p "require('./$$SRC').version"); \
 	  fi; \
 	  if ! printf "%s\n" "$$CUR" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then \
@@ -465,7 +471,7 @@ _bump:
 	    sed -i '' -E "s/^version = \"[^\"]+\"/version = \"$$NEW_MV\"/" "$$SRC"; \
 	    echo "$$SRC: $$CUR → $$NEW_MV"; \
 	  else \
-	    (cd $(M) && npm version --no-git-tag-version --allow-same-version "$$NEW_MV" >/dev/null); \
+	    (cd $(M_DIR) && npm version --no-git-tag-version --allow-same-version "$$NEW_MV" >/dev/null); \
 	    echo "$$SRC: $$CUR → $$NEW_MV"; \
 	  fi
 
@@ -476,7 +482,7 @@ _apply:
 	@sed -i '' -E "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $(NEW_BUILD);/g" $(M_PBXPROJ)
 	@sed -i '' -E "s/versionName \"[^\"]+\"/versionName \"$(NEW_MV)\"/" $(M_ANDROID_GRADLE)
 	@sed -i '' -E "s/versionCode [0-9]+/versionCode $(NEW_BUILD)/" $(M_ANDROID_GRADLE)
-	@cd $(M) && npm version --no-git-tag-version --allow-same-version $(NEW_MV) >/dev/null
+	@cd $(M_DIR) && npm version --no-git-tag-version --allow-same-version $(NEW_MV) >/dev/null
 	@$(MAKE) -s version M=$(M)
 
 # ── DB 마이그레이션 (Alembic) ──────────────────────────────────────────
@@ -492,7 +498,7 @@ _apply:
 #            를 지정 — 매 실행 시 그 컨테이너 IP 를 resolve 해 거기로 터널한다.
 # up/down 은 local·remote 모두 yes 타이핑 확인. remote 는 추가 경고. list 는 읽기 전용.
 migration:
-	@ACTION="$(strip $(MIG_ACTION))"; ENVV="$(strip $(MIG_ENV))"; PROJ="$(strip $(MIG_PROJ))"; \
+	@ACTION="$(strip $(MIG_ACTION))"; ENVV="$(strip $(MIG_ENV))"; PROJ="$(strip $(MIG_PROJ))"; PDIR="$(if $(MIG_PROJ),$($(MIG_PROJ)_DIR))"; \
 	  if [ "$$(printf '%s' "$$ACTION" | wc -w | tr -d '[:space:]')" != "1" ] || [ "$$(printf '%s' "$$ENVV" | wc -w | tr -d '[:space:]')" != "1" ]; then \
 	    echo "Usage: make migration {up|down|list} {local|remote} [백엔드]"; exit 2; \
 	  fi; \
@@ -509,8 +515,8 @@ migration:
 	    fi; \
 	    if [ "$$ACTION" = "list" ]; then \
 	      ERRF=$$(mktemp /tmp/mig-err.XXXXXX); \
-	      CUROUT=$$( cd "$$PROJ" && poetry run alembic current 2>"$$ERRF" ); CRC=$$?; \
-	      HIST=$$( cd "$$PROJ" && poetry run alembic history 2>>"$$ERRF" ); RC=$$?; \
+	      CUROUT=$$( cd "$$PDIR" && poetry run alembic current 2>"$$ERRF" ); CRC=$$?; \
+	      HIST=$$( cd "$$PDIR" && poetry run alembic history 2>>"$$ERRF" ); RC=$$?; \
 	      CUR=$$(printf '%s\n' "$$CUROUT" | awk 'NF{print $$1}' | tr '\n' ' '); \
 	      printf '\n📋 마이그레이션 [%s] · %s\n\n' "$$PROJ" "$$ENVV"; \
 	      printf '%s\n' "$$HIST" | fmt_mig "$$CUR"; \
@@ -518,7 +524,7 @@ migration:
 	      if [ -z "$$CUR" ] || [ $$CRC -ne 0 ] || [ $$RC -ne 0 ]; then show_err "$$ERRF" "current RC=$$CRC, history RC=$$RC"; fi; \
 	      rm -f "$$ERRF"; [ $$CRC -eq 0 ] || RC=$$CRC; \
 	    else \
-	      OUT=$$( cd "$$PROJ" && poetry run alembic $${=ALCMD} 2>&1 ); RC=$$?; printf '%s\n' "$$OUT"; \
+	      OUT=$$( cd "$$PDIR" && poetry run alembic $${=ALCMD} 2>&1 ); RC=$$?; printf '%s\n' "$$OUT"; \
 	      if [ $$RC -eq 0 ]; then \
 	        if printf '%s' "$$OUT" | grep -qE 'Running (upgrade|downgrade)'; then echo "✅ 마이그레이션 적용 완료"; \
 	        else echo "ℹ️  이미 최신 상태 — 적용할 변경 없음"; fi; \
@@ -554,8 +560,8 @@ migration:
 	  LURL=$$(printf '%s' "$$RURL" | sed -E "s#@[^@/]+/#@127.0.0.1:$$LPORT/#"); \
 	  if [ "$$ACTION" = "list" ]; then \
 	    ERRF=$$(mktemp /tmp/mig-err.XXXXXX); \
-	    CUROUT=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic current 2>"$$ERRF" ); CRC=$$?; \
-	    HIST=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic history 2>>"$$ERRF" ); RC=$$?; \
+	    CUROUT=$$( cd "$$PDIR" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic current 2>"$$ERRF" ); CRC=$$?; \
+	    HIST=$$( cd "$$PDIR" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic history 2>>"$$ERRF" ); RC=$$?; \
 	    CUR=$$(printf '%s\n' "$$CUROUT" | awk 'NF{print $$1}' | tr '\n' ' '); \
 	    printf '\n📋 마이그레이션 [%s] · %s\n\n' "$$PROJ" "$$ENVV"; \
 	    printf '%s\n' "$$HIST" | fmt_mig "$$CUR"; \
@@ -563,7 +569,7 @@ migration:
 	    if [ -z "$$CUR" ] || [ $$CRC -ne 0 ] || [ $$RC -ne 0 ]; then show_err "$$ERRF" "current RC=$$CRC, history RC=$$RC"; fi; \
 	    rm -f "$$ERRF"; [ $$CRC -eq 0 ] || RC=$$CRC; \
 	  else \
-	    OUT=$$( cd "$$PROJ" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic $${=ALCMD} 2>&1 ); RC=$$?; printf '%s\n' "$$OUT"; \
+	    OUT=$$( cd "$$PDIR" && DATABASE_URL="$$LURL" DB_SCHEMA="$$RSCHEMA" poetry run alembic $${=ALCMD} 2>&1 ); RC=$$?; printf '%s\n' "$$OUT"; \
 	    if [ $$RC -eq 0 ]; then \
 	      if printf '%s' "$$OUT" | grep -qE 'Running (upgrade|downgrade)'; then echo "✅ 마이그레이션 적용 완료"; \
 	      else echo "ℹ️  이미 최신 상태 — 적용할 변경 없음"; fi; \
